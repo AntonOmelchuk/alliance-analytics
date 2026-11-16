@@ -1,6 +1,42 @@
+[project]
+name = "alliance-analytics"
+version = "1.0.0"
+description = "Alliance analytics API for clan dashboards, push alerts, and roster tools."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi",
+    "uvicorn",
+    "gunicorn",
+    "pandas",
+    "numpy",
+    "pydantic",
+    "pydantic-settings",
+    "requests",
+    "httpx",
+    "python-dotenv",
+    "firebase-admin",
+    "apscheduler",
+    "pywebpush",
+    "python-multipart",
+]
+
 [tool.black]
-line-length = 88
+line-length = 100
+target-version = ["py311"]
 
 [tool.ruff]
-line-length = 88
-select = ["E", "F", "I"] # E: error, F: Pyflakes, I: auto-sort-imports
+line-length = 100
+target-version = "py311"
+src = ["app"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["B008"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
