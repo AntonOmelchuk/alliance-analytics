@@ -1,15 +1,15 @@
-# Virtual Environment
 venv/
-
-# Python cache
+.venv/
 __pycache__/
-*.pyc
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
 
-# Environment variables (тут будуть твої секретні ключі від Google)
 .env
-
-# IDE files
 .vscode/
 .idea/
 service_account.json
 firebase-credentials.json
+.DS_Store

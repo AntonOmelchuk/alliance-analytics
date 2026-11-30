@@ -2,9 +2,14 @@ fastapi
 uvicorn
 gunicorn
 pandas
+numpy
 pydantic
+pydantic-settings
 requests
+httpx
 python-dotenv
 firebase-admin
 apscheduler
 pywebpush
+python-multipart
+cryptography
