@@ -4,15 +4,25 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request, status
 from firebase_admin import auth as firebase_auth
 from firebase_admin import db
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
+from app.core.discord_auth import get_verified_discord_id
 from app.core.http import get_client_ip
 from app.schemas.auth import AuthResponse, DiscordAuthPayload
+from app.services.players import get_registered_cp_names
 
 router = APIRouter(prefix="/api/auth", tags=["Auth"])
 
 DISCORD_TOKEN_URL = "https://discord.com/api/oauth2/token"
 DISCORD_USER_URL = "https://discord.com/api/users/@me"
+
+
+@router.get("/profile/cps", response_model=list[str])
+def list_profile_cps(request: Request) -> list[str]:
+    if get_verified_discord_id(request) is None:
+        raise HTTPException(status_code=401, detail="Discord sign-in is required.")
+    return get_registered_cp_names()
 
 
 @router.post("/discord", response_model=AuthResponse)
@@ -36,6 +46,8 @@ async def auth_discord(payload: DiscordAuthPayload, request: Request) -> dict:
             )
 
         access_token = token_res.json().get("access_token")
+        if not isinstance(access_token, str) or not access_token:
+            raise HTTPException(status_code=400, detail="Discord did not return an access token.")
         user_res = await client.get(
             DISCORD_USER_URL,
             headers={"Authorization": f"Bearer {access_token}"},
@@ -61,13 +73,10 @@ async def auth_discord(payload: DiscordAuthPayload, request: Request) -> dict:
     now_ms = int(time.time() * 1000)
 
     user_ref = db.reference(f"users/{discord_id}")
-    existing_user = user_ref.get()
 
-    if not existing_user:
-        user_data = {
+    def update_login(user: dict | None) -> dict:
+        profile = user or {
             "discord_id": discord_id,
-            "username": username,
-            "avatar_url": avatar_url,
             "char_name": "",
             "cp_name": "",
             "is_setup_complete": False,
@@ -75,33 +84,21 @@ async def auth_discord(payload: DiscordAuthPayload, request: Request) -> dict:
             "created_at": now_ms,
             "originalIP": current_ip,
             "originalDevice": current_device,
-            "IPlist": [current_ip],
-            "devicesList": [current_device],
+        }
+        return {
+            **profile,
+            "username": username,
+            "avatar_url": avatar_url,
+            "IPlist": list(dict.fromkeys([*(profile.get("IPlist") or []), current_ip])),
+            "devicesList": list(
+                dict.fromkeys([*(profile.get("devicesList") or []), current_device])
+            ),
             "last_login_at": now_ms,
         }
-        user_ref.set(user_data)
-    else:
-        user_data = existing_user
-        ip_list = user_data.get("IPlist", [])
-        if current_ip not in ip_list:
-            ip_list.append(current_ip)
-        devices_list = user_data.get("devicesList", [])
-        if current_device not in devices_list:
-            devices_list.append(current_device)
 
-        user_ref.update(
-            {
-                "username": username,
-                "avatar_url": avatar_url,
-                "IPlist": ip_list,
-                "devicesList": devices_list,
-                "last_login_at": now_ms,
-            }
-        )
-        user_data["IPlist"] = ip_list
-        user_data["devicesList"] = devices_list
-
-    raw_token = firebase_auth.create_custom_token(
+    user_data = await run_in_threadpool(user_ref.transaction, update_login)
+    raw_token = await run_in_threadpool(
+        firebase_auth.create_custom_token,
         discord_id,
         developer_claims={
             "discord_id": discord_id,

@@ -1,23 +1,30 @@
 import logging
 import re
+from urllib.parse import parse_qs, urlencode, urlparse
 
 import pandas as pd
 
 logger = logging.getLogger(__name__)
 
-SPREADSHEET_ID_RE = re.compile(r"/d/([a-zA-Z0-9-_]+)")
+SPREADSHEET_PATH_RE = re.compile(r"^/spreadsheets/(?:u/\d+/)?d/([A-Za-z0-9_-]+)(?:/|$)")
 
 
 def extract_spreadsheet_id(url: str) -> str:
-    match = SPREADSHEET_ID_RE.search(url)
-    if match:
+    parsed = urlparse(url)
+    match = SPREADSHEET_PATH_RE.match(parsed.path)
+    if parsed.scheme == "https" and parsed.netloc.lower() == "docs.google.com" and match:
         return match.group(1)
     raise ValueError("Invalid Google Spreadsheet URL format.")
 
 
 def spreadsheet_csv_url(url: str) -> str:
     spreadsheet_id = extract_spreadsheet_id(url)
-    return f"https://docs.google.com/spreadsheets/d/{spreadsheet_id}/export?format=csv"
+    parsed = urlparse(url)
+    query = {"format": "csv"}
+    gid = (parse_qs(parsed.query).get("gid") or parse_qs(parsed.fragment).get("gid") or [""])[0]
+    if gid.isascii() and gid.isdecimal():
+        query["gid"] = gid
+    return f"https://docs.google.com/spreadsheets/d/{spreadsheet_id}/export?{urlencode(query)}"
 
 
 def fetch_csv(url: str | None, *, header: int | None = None) -> pd.DataFrame:
