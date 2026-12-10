@@ -5,8 +5,10 @@ from urllib.parse import urlparse
 
 from firebase_admin import db
 from pywebpush import WebPushException, webpush
+from requests import Session
 
 from app.core.config import settings
+from app.services.push_endpoints import is_supported_push_endpoint
 
 logger = logging.getLogger(__name__)
 
@@ -71,6 +73,11 @@ def remove_invalid_subscription(sub_key: str) -> None:
         logger.exception("Failed to delete subscription %s", sub_key)
 
 
+class PushSession(Session):
+    def request(self, method, url, **kwargs):
+        return super().request(method, url, **{**kwargs, "allow_redirects": False})
+
+
 def send_notification(sub_key: str, sub_data: dict, title: str, body: str, event_id: str) -> None:
     try:
         if isinstance(sub_data, str):
@@ -85,22 +92,29 @@ def send_notification(sub_key: str, sub_data: dict, title: str, body: str, event
             logger.warning("Missing or invalid endpoint/keys for %s", sub_key)
             return
 
+        if not is_supported_push_endpoint(endpoint):
+            logger.warning("Skipped unsupported push endpoint for subscription %s", sub_key[:10])
+            return
+
         parsed_url = urlparse(endpoint)
         payload = json.dumps({"title": title, "body": body, "eventId": event_id})
-        webpush(
-            subscription_info={
-                "endpoint": endpoint,
-                "keys": {"p256dh": keys.get("p256dh"), "auth": keys.get("auth")},
-            },
-            data=payload,
-            vapid_private_key=settings.vapid_private_key,
-            vapid_claims={
-                "sub": settings.vapid_mailto,
-                "aud": f"{parsed_url.scheme}://{parsed_url.netloc}",
-            },
-            headers={"Urgency": "high", "TTL": "300"},
-            ttl=300,
-        )
+        with PushSession() as session:
+            webpush(
+                subscription_info={
+                    "endpoint": endpoint,
+                    "keys": {"p256dh": keys.get("p256dh"), "auth": keys.get("auth")},
+                },
+                data=payload,
+                vapid_private_key=settings.vapid_private_key,
+                vapid_claims={
+                    "sub": settings.vapid_mailto,
+                    "aud": f"{parsed_url.scheme}://{parsed_url.netloc}",
+                },
+                headers={"Urgency": "high", "TTL": "300"},
+                ttl=300,
+                timeout=10,
+                requests_session=session,
+            )
         logger.info("Push sent for event '%s' -> %s", event_id, sub_key[:10])
     except WebPushException as exc:
         logger.warning("WebPushException for %s: %s", sub_key, exc)

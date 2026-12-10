@@ -2,6 +2,17 @@
 
 FastAPI backend for alliance dashboards, Iron Gates analytics, Discord auth, OCR respawn parsing, and Web Push alerts.
 
+## CP registration
+
+`GET /api/auth/profile/cps` accepts a Firebase ID token from Discord sign-in and returns CP names
+configured in Realtime Database `cp_list`. The frontend can manage the directory with existing
+admin permissions. The overview spreadsheet configured through `SHEET_CSV_URL` drives analytics.
+
+Each `cp_list/<name>` entry accepts an optional Google Sheets link in a string or an object with a `url` field.
+`GET /api/cp-players?cp=<name>` reads nicknames from row 3, from column F onward, of the tab
+specified by the link’s `gid`. The backend needs read access to the CSV export.
+CPs without a roster return an empty nickname list for manual entry.
+
 ## Run
 
 ```bash

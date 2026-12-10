@@ -11,6 +11,7 @@ from app.schemas.push import (
     MessageStatusResponse,
     PushSubscriptionSchema,
 )
+from app.services.push_endpoints import is_supported_push_endpoint
 from app.services.push_worker import send_notification
 
 logger = logging.getLogger(__name__)
@@ -23,6 +24,9 @@ def get_subscription_key(endpoint: str) -> str:
 
 @router.post("/subscribe", response_model=MessageStatusResponse)
 async def subscribe_to_push(data: PushSubscriptionSchema) -> dict:
+    if not is_supported_push_endpoint(data.endpoint):
+        raise HTTPException(status_code=400, detail="Unsupported push endpoint.")
+
     if len(data.alerts) > 5:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

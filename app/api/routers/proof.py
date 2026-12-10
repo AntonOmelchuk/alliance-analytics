@@ -1,8 +1,10 @@
 import time
+from hmac import compare_digest
 
 from fastapi import APIRouter, HTTPException, Request, status
 from firebase_admin import db
 
+from app.core.discord_auth import get_verified_discord_id
 from app.core.http import get_client_ip
 from app.schemas.proof import ProofSubmitPayload, ProofSubmitResponse
 
@@ -11,6 +13,7 @@ router = APIRouter(prefix="/api/proof", tags=["Proof"])
 
 @router.post("/submit", response_model=ProofSubmitResponse)
 async def submit_afk_proof(payload: ProofSubmitPayload, request: Request) -> dict:
+    discord_id = get_verified_discord_id(request)
     now_ms = int(time.time() * 1000)
     active_check = db.reference("active_proof_check").get()
 
@@ -30,7 +33,7 @@ async def submit_afk_proof(payload: ProofSubmitPayload, request: Request) -> dic
     required_code = active_check.get("secret_code")
     if required_code:
         provided_code = payload.secret_code.strip() if payload.secret_code else ""
-        if provided_code != str(required_code).strip():
+        if not compare_digest(provided_code.encode(), str(required_code).strip().encode()):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid secret code provided.",
@@ -45,14 +48,14 @@ async def submit_afk_proof(payload: ProofSubmitPayload, request: Request) -> dic
         )
 
     history_key = f"{event_date}_{event_name}"
-    response_key = payload.discord_id if payload.discord_id else f"guest_{now_ms}"
+    response_key = discord_id or f"guest_{now_ms}"
     response_data = {
         "char_name": payload.char_name.strip(),
         "cp_name": payload.cp_name.strip(),
-        "discord_id": payload.discord_id if payload.discord_id else None,
+        "discord_id": discord_id,
         "ip": get_client_ip(request),
         "timestamp": now_ms,
-        "is_guest": not bool(payload.discord_id),
+        "is_guest": discord_id is None,
         "device_info": payload.device_info or {},
     }
 
