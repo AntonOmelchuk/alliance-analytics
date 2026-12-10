@@ -24,7 +24,7 @@ class CpRegistrationTest(unittest.TestCase):
         records = {
             "Riders": {"url": "https://docs.google.com/spreadsheets/d/riders/edit#gid=12"},
             "Dark Crystal": "https://docs.google.com/spreadsheets/d/roster/edit",
-            "Broken": {"url": ""},
+            "Pending sheet": {"url": ""},
         }
         self.assertEqual(self.client.get(path).status_code, 401)
         with (
@@ -32,7 +32,7 @@ class CpRegistrationTest(unittest.TestCase):
             patch.object(player_service.db, "reference", return_value=Mock(get=lambda: records)),
         ):
             response = self.client.get(path, headers={"Authorization": "Bearer fixture"})
-            self.assertEqual(response.json(), ["Dark Crystal", "Riders"])
+            self.assertEqual(response.json(), ["Dark Crystal", "Pending sheet", "Riders"])
             claims["firebase"]["sign_in_provider"] = "anonymous"
             self.assertEqual(
                 self.client.get(path, headers={"Authorization": "Bearer fixture"}).status_code,
@@ -60,6 +60,19 @@ class CpRegistrationTest(unittest.TestCase):
                 ["Aurora", "Citrine, II"],
             )
             request.assert_called_once_with(url, follow_redirects=True, timeout=10)
+
+    def test_missing_roster_returns_empty_list(self):
+        records = {"Name only": {"url": ""}, "Legacy": "", "No URL field": {"active": True}}
+        with (
+            patch.object(player_service.db, "reference", return_value=Mock(get=lambda: records)),
+            patch.object(player_service.httpx, "get") as request,
+        ):
+            for cp in (*records, "Manually entered"):
+                with self.subTest(cp=cp):
+                    response = self.client.get("/api/cp-players", params={"cp": cp})
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.json(), [])
+            request.assert_not_called()
 
     def test_new_discord_user_receives_member_profile_and_repeat_login_preserves_it(self):
         discord = AsyncMock()
