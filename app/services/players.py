@@ -12,36 +12,35 @@ from app.core.sheets import spreadsheet_csv_url
 logger = logging.getLogger(__name__)
 
 
-def get_cp_roster_urls() -> dict[str, str]:
+def get_cp_directory() -> dict[str, str | dict]:
     records = db.reference("cp_list").get()
     if isinstance(records, list):
         records = {str(index): record for index, record in enumerate(records)}
     if not isinstance(records, dict):
         return {}
 
-    urls = {}
-    for name, record in records.items():
-        url = record.get("url") if isinstance(record, dict) else record
-        if not isinstance(url, str):
-            continue
-        try:
-            urls[name] = spreadsheet_csv_url(url.strip())
-        except ValueError:
-            logger.warning("Invalid Google Sheets link in CP directory for %r", name)
-    return urls
+    return {
+        name: record
+        for name, record in records.items()
+        if name.strip() and isinstance(record, (str, dict))
+    }
 
 
 def get_registered_cp_names() -> list[str]:
-    return sorted(get_cp_roster_urls(), key=str.casefold)
+    return sorted(get_cp_directory(), key=str.casefold)
 
 
 def get_cp_players(cp: str) -> list[str]:
-    csv_url = get_cp_roster_urls().get(cp)
-    if not csv_url:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="No roster is configured for this CP.",
-        )
+    record = get_cp_directory().get(cp)
+    url = record.get("url") if isinstance(record, dict) else record
+    if not isinstance(url, str) or not url.strip():
+        return []
+
+    try:
+        csv_url = spreadsheet_csv_url(url.strip())
+    except ValueError:
+        logger.warning("Invalid Google Sheets link in CP directory for %r", cp)
+        return []
 
     try:
         response = httpx.get(csv_url, follow_redirects=True, timeout=10)
