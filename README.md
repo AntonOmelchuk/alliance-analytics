@@ -32,3 +32,10 @@ Configure secrets in `.env` (see `Settings` in `app/core/config.py`). Firebase c
 - `app/services/` — domain logic and sheet/Firebase processors
 - `app/core/` — config, logging, Firebase bootstrap, shared helpers
 - `main.py` — ASGI entrypoint (`gunicorn main:app`)
+
+### Schedule screenshots in Discord
+
+Set the backend secret `SCHEDULE_DISCORD_BOT_TOKEN` to the IronGatesManager bot token.
+The backend and bot must use the same Firebase database. Keep client writes to
+`discord_settings/schedule` disabled. Discord membership and channel write
+permissions are checked before publishing.
