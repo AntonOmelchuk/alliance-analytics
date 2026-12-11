@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
+from app.api.routers import schedule_discord
 from app.api.routers import (
     analytics,
     auth,
@@ -61,3 +62,4 @@ app.include_router(proof.router)
 app.include_router(iron_gates.router)
 app.include_router(ig_analytics.router)
 app.include_router(gvg_setup.router)
+app.include_router(schedule_discord.router)
