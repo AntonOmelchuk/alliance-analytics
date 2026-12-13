@@ -10,6 +10,7 @@ from app.core.sheets import fetch_csv, parse_numeric
 logger = logging.getLogger(__name__)
 
 IGNORED_MEMBERS = {"winson", "ansol", "maniactom"}
+DRIVER_COLUMN = re.compile(r"^driver(?:\s+\d+)?$", re.IGNORECASE)
 DATE_PATTERN = re.compile(r"^\d{1,2}/\d{2}/\d{2}$", re.IGNORECASE)
 
 
@@ -124,13 +125,14 @@ def process_cp_analytics(days_filter: int | None = None) -> dict:
     header_row = df.iloc[0]
     member_cols: list[int] = []
     member_names: list[str] = []
-    max_member_col = min(17, df.shape[1])
 
-    for col_idx in range(5, max_member_col):
+    for col_idx in range(5, df.shape[1]):
         name = header_row.iloc[col_idx]
         if pd.isna(name) or str(name).strip() == "" or str(name).lower() == "nan":
             continue
         clean_name = str(name).strip()
+        if DRIVER_COLUMN.fullmatch(clean_name) or clean_name.lower() == "sum of inactive":
+            break
         if clean_name.lower() in IGNORED_MEMBERS:
             continue
         member_names.append(clean_name)
