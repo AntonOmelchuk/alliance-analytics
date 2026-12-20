@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     firebase_credentials_path: str = "firebase-credentials.json"
 
     sheet_csv_url: str | None = None
+    alliance_roster_csv_url: str = (
+        "https://docs.google.com/spreadsheets/d/19F-fN-Tz42zVq4KJeAk3kb8uZjk0g9PKHK7xs-4tcJM/"
+        "export?format=csv&gid=1797228183"
+    )
     time_series_csv_url: str | None = None
     epic_csv_url: str | None = None
     cp_sheet_tab1_url: str | None = None
