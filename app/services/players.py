@@ -8,6 +8,7 @@ from fastapi import HTTPException, status
 from firebase_admin import db
 
 from app.core.sheets import spreadsheet_csv_url
+from app.services.alliance_roster import get_alliance_parties
 
 logger = logging.getLogger(__name__)
 
@@ -27,11 +28,18 @@ def get_cp_directory() -> dict[str, str | dict]:
 
 
 def get_registered_cp_names() -> list[str]:
+    parties = get_alliance_parties()
+    if parties:
+        return [party.name for party in parties]
     return sorted(get_cp_directory(), key=str.casefold)
 
 
 def get_cp_players(cp: str) -> list[str]:
-    record = get_cp_directory().get(cp)
+    directory = get_cp_directory()
+    record = directory.get(cp)
+    if record is None:
+        key = cp.strip().casefold()
+        record = next((v for k, v in directory.items() if k.strip().casefold() == key), None)
     url = record.get("url") if isinstance(record, dict) else record
     if not isinstance(url, str) or not url.strip():
         return []

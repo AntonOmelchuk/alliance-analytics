@@ -29,6 +29,7 @@ class CpRegistrationTest(unittest.TestCase):
         self.assertEqual(self.client.get(path).status_code, 401)
         with (
             patch.object(discord_auth.firebase_auth, "verify_id_token", return_value=claims),
+            patch.object(player_service, "get_alliance_parties", return_value=[]),
             patch.object(player_service.db, "reference", return_value=Mock(get=lambda: records)),
         ):
             response = self.client.get(path, headers={"Authorization": "Bearer fixture"})
