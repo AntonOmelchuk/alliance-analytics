@@ -4,6 +4,12 @@ FastAPI backend for alliance dashboards, Iron Gates analytics, Discord auth, OCR
 
 ## Alliance roster and CP registration
 
+The public roster and profile picker include admin additions under `cp_list/{name}/manualRoster`.
+Only status (active or seasonal), clan, leader and party_class supplement the CP name.
+Sheet rows take precedence by case-insensitive name. Removing manualRoster preserves the
+nickname link. Manual entries are read separately from the five-minute sheet cache.
+
+
 `GET /api/alliance/parties` reads the public [CP sheet](https://docs.google.com/spreadsheets/d/19F-fN-Tz42zVq4KJeAk3kb8uZjk0g9PKHK7xs-4tcJM/edit?gid=1797228183)
 and returns Active and Seasonal parties with their clan, leader, class and status. Only Active parties appear
 on the clan board. The default CSV export can be overridden with `ALLIANCE_ROSTER_CSV_URL`.
