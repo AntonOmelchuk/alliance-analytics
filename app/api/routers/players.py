@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, Query
 
-from app.services.alliance_roster import Party, get_alliance_parties
-from app.services.players import get_cp_players
+from app.services.alliance_roster import Party
+from app.services.players import get_cp_players, get_roster
 
 router = APIRouter(prefix="/api", tags=["CP Roster"])
 
@@ -13,7 +13,7 @@ def fetch_cp_players(cp: str = Query(..., min_length=1, max_length=128)) -> list
 
 @router.get("/alliance/parties")
 def list_alliance_parties() -> list[Party]:
-    parties = get_alliance_parties()
+    parties = get_roster()
     if not parties:
         raise HTTPException(status_code=503, detail="Alliance roster unavailable.")
     return parties

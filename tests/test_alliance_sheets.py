@@ -36,6 +36,7 @@ class AllianceSheetsTest(unittest.TestCase):
         response = httpx.Response(200, text=PARTIES, request=httpx.Request("GET", "https://test"))
         with (
             patch.object(roster.httpx, "get", return_value=response) as fetch,
+            patch("app.services.players.get_cp_directory", return_value={}),
             patch.object(auth, "get_verified_discord_id", return_value="123"),
         ):
             parties = self.client.get("/api/alliance/parties").json()
@@ -48,6 +49,29 @@ class AllianceSheetsTest(unittest.TestCase):
                 self.client.get("/api/auth/profile/cps").json(), ["Assassins", "Riders", "Utopia"]
             )
             fetch.assert_called_once()
+
+    def test_manual_cp_is_public_without_links_and_does_not_mutate_sheet_cache(self):
+        records = {
+            "Legacy": {"url": "private"},
+            " riders ": {"manualRoster": {"status": "seasonal"}},
+            "New": {"url": "private", "manualRoster": {"status": "active", "clan": "Ally"}},
+        }
+        sheet = roster.parse_parties(PARTIES)
+        with (
+            patch("app.services.players.get_alliance_parties", return_value=sheet),
+            patch("app.services.players.get_cp_directory", return_value=records),
+            patch.object(auth, "get_verified_discord_id", return_value="123"),
+        ):
+            parties = self.client.get("/api/alliance/parties").json()
+            names = ["Assassins", "New", "Riders", "Utopia"]
+            self.assertEqual([p["name"] for p in parties], names)
+            self.assertEqual(self.client.get("/api/auth/profile/cps").json(), names)
+            self.assertTrue(parties[1]["manual"])
+            self.assertEqual(parties[1]["clan"], "Ally")
+            self.assertEqual(parties[2]["status"], "active")
+            self.assertNotIn("private", str(parties))
+            records.clear()
+            self.assertEqual(len(self.client.get("/api/alliance/parties").json()), 3)
 
     def test_unavailable_sheet_falls_back_to_firebase_for_profiles(self):
         with (

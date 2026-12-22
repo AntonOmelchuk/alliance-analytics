@@ -8,7 +8,7 @@ from fastapi import HTTPException, status
 from firebase_admin import db
 
 from app.core.sheets import spreadsheet_csv_url
-from app.services.alliance_roster import get_alliance_parties
+from app.services.alliance_roster import Party, get_alliance_parties
 
 logger = logging.getLogger(__name__)
 
@@ -27,8 +27,40 @@ def get_cp_directory() -> dict[str, str | dict]:
     }
 
 
+def combined_parties(sheet: list[Party], directory: dict[str, str | dict]) -> list[Party]:
+    parties = {party.name.casefold(): party for party in sheet}
+    for name, record in directory.items():
+        details = record.get("manualRoster") if isinstance(record, dict) else None
+        key = name.strip().casefold()
+        if not isinstance(details, dict) or key in parties or not key:
+            continue
+        status = details.get("status")
+        if status not in ("active", "seasonal"):
+            continue
+        # Keep private directory fields (in particular the nickname sheet URL) out of the API.
+        fields = {
+            field: value.strip()[:128] if isinstance(value := details.get(field), str) else ""
+            for field in ("clan", "leader", "party_class")
+        }
+        parties[key] = Party(name=name.strip(), status=status, manual=True, **fields)
+    return sorted(parties.values(), key=lambda party: party.name.casefold())
+
+
+def get_roster() -> list[Party]:
+    sheet = get_alliance_parties()
+    if not sheet:
+        # A partial list must never be mistaken for the full roster in loot draws.
+        return []
+    try:
+        directory = get_cp_directory()
+    except Exception:
+        logger.exception("Cannot load manual parties, using the alliance sheet")
+        return sheet
+    return combined_parties(sheet, directory)
+
+
 def get_registered_cp_names() -> list[str]:
-    parties = get_alliance_parties()
+    parties = get_roster()
     if parties:
         return [party.name for party in parties]
     return sorted(get_cp_directory(), key=str.casefold)

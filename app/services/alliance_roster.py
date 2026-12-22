@@ -15,6 +15,7 @@ logger = logging.getLogger(__name__)
 
 class Party(BaseModel):
     name: str
+    manual: bool = False
     leader: str
     clan: str
     party_class: str
