@@ -58,3 +58,9 @@ Set the backend secret `SCHEDULE_DISCORD_BOT_TOKEN` to the IronGatesManager bot 
 The backend and bot must use the same Firebase database. Keep client writes to
 `discord_settings/schedule` disabled. Discord membership and channel write
 permissions are checked before publishing.
+
+### Clan PVP reminders
+
+The recurring Web Push key `clan-pvp` targets 19:00 UTC Monday through Saturday.
+Discord skip dates have no effect on subscriptions. Deduplication includes the event key
+so simultaneous siege or boss reminders still reach subscribed devices.

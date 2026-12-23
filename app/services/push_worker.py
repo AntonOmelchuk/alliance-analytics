@@ -8,6 +8,7 @@ from pywebpush import WebPushException, webpush
 from requests import Session
 
 from app.core.config import settings
+from app.services.clan_pvp import clan_pvp_event
 from app.services.push_endpoints import is_supported_push_endpoint
 
 logger = logging.getLogger(__name__)
@@ -187,6 +188,7 @@ def _build_events_schedule(events_ref: object, now_utc: datetime) -> dict[str, d
             if existing is None or ts_ms < existing["timestamp"]:
                 events_schedule[event_name] = payload
 
+    events_schedule["clan-pvp"] = clan_pvp_event(now_utc)
     return events_schedule
 
 
@@ -228,7 +230,7 @@ async def check_and_send_push_notifications() -> None:
 
             event = events_schedule[event_key]
             respawn_ts = event["timestamp"]
-            dedup_key = f"{endpoint}_{respawn_ts}"
+            dedup_key = f"{endpoint}_{event_key}_{respawn_ts}"
             if dedup_key in SENT_TRACKER:
                 continue
 
