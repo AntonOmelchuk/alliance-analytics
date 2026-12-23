@@ -18,12 +18,23 @@ on the next request after 30 seconds. No automatic writes to Firebase or Sheets 
 
 `GET /api/auth/profile/cps` requires a Firebase ID token from Discord sign-in and returns names from the
 same roster, falling back to Firebase `cp_list` on failure. The separate `SHEET_CSV_URL` overview continues
-to drive attendance analytics and `/api/cp-list`.
+to drive DKP totals and `/api/cp-list`.
 
 Each `cp_list/<name>` entry accepts an optional Google Sheets link in a string or an object with a `url` field.
 `GET /api/cp-players?cp=<name>` reads nicknames from row 3, from column F onward, of the tab
 specified by the link’s `gid`. The backend needs read access to the CSV export.
 CPs without a roster return an empty nickname list for manual entry.
+
+## CP attendance
+
+`TIME_SERIES_CSV_URL` points to the **AllyActivities** CSV. Row 4 names each party from column F
+onward, row 3 holds its points and rows 5 onward hold attendance. Leave unused headers blank.
+New CP columns are picked up on the next read. The importer skips blank headers, names in
+`cp_ignore_list` or `inactive_cp`, and events without a date or any eligible participants.
+Positive points are required only for the points snapshot.
+
+`GET /api/timeline` returns `data.current_snapshot`, `data.timeline` and a top-level `summary`
+computed from the same filtered events. `GET /api/summary` remains available for older clients.
 
 ## Epic inventory
 

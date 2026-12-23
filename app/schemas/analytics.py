@@ -44,11 +44,6 @@ class TimelineData(BaseModel):
     timeline: list[dict[str, Any]] = Field(default_factory=list)
 
 
-class TimelineResponse(BaseModel):
-    status: str = "success"
-    data: TimelineData
-
-
 class EpicSummary(BaseModel):
     total_farmed: int = 0
     total_shared: int = 0
@@ -115,6 +110,12 @@ class SummaryCardsData(BaseModel):
     peak_event_label: str
     weekly_avg_turnout: float
     total_events: int
+
+
+class TimelineResponse(BaseModel):
+    status: str = "success"
+    data: TimelineData
+    summary: SummaryCardsData
 
 
 class SummaryCardsResponse(BaseModel):

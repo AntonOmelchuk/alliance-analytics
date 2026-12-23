@@ -33,7 +33,12 @@ def get_cp_stats() -> dict:
 
 @router.get("/timeline", response_model=TimelineResponse)
 def get_timeline() -> dict:
-    return {"status": "success", "data": convert_types(get_clan_timeline_data())}
+    data = get_clan_timeline_data()
+    return {
+        "status": "success",
+        "data": convert_types(data),
+        "summary": get_summary_cards_data(data["timeline"]),
+    }
 
 
 @router.get("/epics", response_model=EpicResponse)
