@@ -1,6 +1,7 @@
 import logging
 import re
 import uuid
+from datetime import date
 
 import pandas as pd
 import requests
@@ -14,6 +15,7 @@ DEFAULT_EPIC_PRICES: dict[str, int] = {
     "Orfen": 15,
     "QA": 45,
     "Queen Ant": 45,
+    "QueenAnt": 45,
     "Zaken": 50,
     "Tezza": 72,
     "Frintezza": 72,
@@ -22,7 +24,26 @@ DEFAULT_EPIC_PRICES: dict[str, int] = {
     "Valakas": 200,
 }
 
-DATE_PATTERN = re.compile(r"^\d{1,2}-[A-Za-z]{3}$", re.IGNORECASE)
+MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+EPIC_DATE = re.compile(r"(\d{1,2})(?:-([A-Za-z]{3})|/(\d{1,2})(?:/(\d{4}|\d{2}))?)")
+
+
+def normalize_epic_date(value: object) -> str:
+    """Keep the existing D-Mon API format for mixed text and numeric sheet dates."""
+    match = EPIC_DATE.fullmatch(str(value).strip())
+    if not match:
+        return ""
+    day, label, number, year = match.groups()
+    try:
+        month = MONTHS.index(label.title()) + 1 if label else int(number)
+        # A yearless sheet can include Leap Day.
+        year_number = 2000 + int(year) if year and len(year) == 2 else int(year or 2000)
+        parsed = date(year_number, month, int(day))
+    except ValueError:
+        return ""
+    return f"{parsed.day}-{MONTHS[parsed.month - 1]}"
+
+
 EMPTY_EPIC_PAYLOAD: dict = {
     "summary": {
         "total_farmed": 0,
@@ -289,11 +310,10 @@ def get_epic_data() -> dict:
         if not settings.epic_csv_url:
             return EMPTY_EPIC_PAYLOAD
 
-        ignore_list = get_cp_ignore_list()
         inactive_list = get_inactive_cp_list()
         df = pd.read_csv(settings.epic_csv_url)
 
-        if df.empty or df.shape[1] < 3:
+        if df.empty or df.shape[1] < 5:
             return EMPTY_EPIC_PAYLOAD
 
         epic_prices = fetch_epic_prices()
@@ -311,10 +331,6 @@ def get_epic_data() -> dict:
         total_value_gb = 0
 
         for idx, row in df_slice.iterrows():
-            farm_date = str(row["farm_date"]).strip() if pd.notna(row["farm_date"]) else ""
-            if not farm_date or not DATE_PATTERN.match(farm_date):
-                continue
-
             epic_name = str(row["epic_name"]).strip()
             raw_shared = (
                 str(row["is_shared"]).strip().upper() if pd.notna(row["is_shared"]) else "FALSE"
@@ -323,6 +339,19 @@ def get_epic_data() -> dict:
             cp_name = str(row["cp_name"]).strip() if pd.notna(row["cp_name"]) else ""
             share_date = str(row["share_date"]).strip() if pd.notna(row["share_date"]) else ""
 
+            farm_date = normalize_epic_date(row["farm_date"])
+            # Google Visualization may blank mixed-type dates. Only accept explicit stock
+            # rows in that case, never headings, summaries or anonymous checkboxes.
+            if not farm_date and not (
+                (pd.isna(row["farm_date"]) or not str(row["farm_date"]).strip())
+                and raw_shared in {"FALSE", "0", "NO"}
+                and pd.notna(row["is_shared"])
+                and not cp_name
+                and not share_date
+                and (epic_name in DEFAULT_EPIC_PRICES or epic_name in epic_prices)
+            ):
+                continue
+            share_date = normalize_epic_date(share_date) or share_date
             is_cp_inactive = cp_name.lower() in inactive_list
 
             total_farmed += 1

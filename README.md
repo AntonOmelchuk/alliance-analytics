@@ -2,16 +2,35 @@
 
 FastAPI backend for alliance dashboards, Iron Gates analytics, Discord auth, OCR respawn parsing, and Web Push alerts.
 
-## CP registration
+## Alliance roster and CP registration
 
-`GET /api/auth/profile/cps` accepts a Firebase ID token from Discord sign-in and returns CP names
-configured in Realtime Database `cp_list`. The frontend can manage the directory with existing
-admin permissions. The overview spreadsheet configured through `SHEET_CSV_URL` drives analytics.
+The public roster and profile picker include admin additions under `cp_list/{name}/manualRoster`.
+Only status (active or seasonal), clan, leader and party_class supplement the CP name.
+Sheet rows take precedence by case-insensitive name. Removing manualRoster preserves the
+nickname link. Manual entries are read separately from the five-minute sheet cache.
+
+
+`GET /api/alliance/parties` reads the public [CP sheet](https://docs.google.com/spreadsheets/d/19F-fN-Tz42zVq4KJeAk3kb8uZjk0g9PKHK7xs-4tcJM/edit?gid=1797228183)
+and returns Active and Seasonal parties with their clan, leader, class and status. Only Active parties appear
+on the clan board. The default CSV export can be overridden with `ALLIANCE_ROSTER_CSV_URL`.
+Each worker caches results for five minutes. On a failed or invalid export the route returns 503 and retries
+on the next request after 30 seconds. No automatic writes to Firebase or Sheets are performed.
+
+`GET /api/auth/profile/cps` requires a Firebase ID token from Discord sign-in and returns names from the
+same roster, falling back to Firebase `cp_list` on failure. The separate `SHEET_CSV_URL` overview continues
+to drive attendance analytics and `/api/cp-list`.
 
 Each `cp_list/<name>` entry accepts an optional Google Sheets link in a string or an object with a `url` field.
 `GET /api/cp-players?cp=<name>` reads nicknames from row 3, from column F onward, of the tab
 specified by the link’s `gid`. The backend needs read access to the CSV export.
 CPs without a roster return an empty nickname list for manual entry.
+
+## Epic inventory
+
+Set `EPIC_CSV_URL` to the CSV export for tab `831602729`. The first five columns contain farm date,
+item, Shared flag, recipient and share date. Dates such as `16/12` and `16-Dec` normalize to `16-Dec`.
+If the export suppresses the date, known items explicitly marked unshared without a recipient or share
+date still count as stock. The adjacent stock summary is never counted a second time.
 
 ## Run
 
@@ -39,3 +58,9 @@ Set the backend secret `SCHEDULE_DISCORD_BOT_TOKEN` to the IronGatesManager bot 
 The backend and bot must use the same Firebase database. Keep client writes to
 `discord_settings/schedule` disabled. Discord membership and channel write
 permissions are checked before publishing.
+
+### Clan PVP reminders
+
+The recurring Web Push key `clan-pvp` targets 19:00 UTC Monday through Saturday.
+Discord skip dates have no effect on subscriptions. Deduplication includes the event key
+so simultaneous siege or boss reminders still reach subscribed devices.
