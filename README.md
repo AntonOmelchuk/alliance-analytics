@@ -36,6 +36,26 @@ Positive points are required only for the points snapshot.
 `GET /api/timeline` returns `data.current_snapshot`, `data.timeline` and a top-level `summary`
 computed from the same filtered events. `GET /api/summary` remains available for older clients.
 
+## Dashboard cache
+
+`GET /api/alliance-stats` returns `data.stats` (DKP), `data.timeline` (points snapshot and
+attendance history) and `data.summary`. The two CSV exports and the two CP exclusion lists
+load concurrently. Both calculations share the same exclusions. Legacy dashboard routes
+remain available.
+
+`/api/alliance-stats` and `/api/epics` include `updated_at` (Unix seconds of the successful
+fetch) and `stale`. Each worker holds one public snapshot per route for five minutes.
+Configured dashboards warm once in the background at startup. Refreshes continue while
+the dashboard has been viewed in the last 15 minutes. Otherwise the next visit refreshes
+expired data on demand.
+
+Use `?refresh=true` to request a fresh read. Simultaneous requests share one refresh.
+A 30-second cooldown limits forced reads and retries per worker. If a source fails or
+returns empty history, the last valid snapshot can be served with `stale: true` for up
+to 24 hours from its fetch. Without a usable snapshot the API returns HTTP 503 with
+`Retry-After: 30`. A process restart clears its cache. No additional services or secrets
+are required.
+
 ## Epic inventory
 
 Set `EPIC_CSV_URL` to the CSV export for tab `831602729`. The first five columns contain farm date,

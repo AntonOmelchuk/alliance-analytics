@@ -1,11 +1,11 @@
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
-from app.api.routers import schedule_discord
 from app.api.routers import (
     analytics,
     auth,
@@ -17,11 +17,13 @@ from app.api.routers import (
     players,
     proof,
     push,
+    schedule_discord,
 )
 from app.core.config import settings
 from app.core.firebase import init_firebase
 from app.core.logging import setup_logging
 from app.core.web_origins import DEV_ORIGIN
+from app.services import dashboard
 from app.services.push_worker import check_and_send_push_notifications
 
 setup_logging(settings.log_level)
@@ -33,6 +35,19 @@ scheduler = AsyncIOScheduler()
 async def lifespan(_app: FastAPI):
     init_firebase()
     scheduler.add_job(check_and_send_push_notifications, "interval", minutes=1)
+    for cache, configured in (
+        (dashboard.points, settings.sheet_csv_url and settings.time_series_csv_url),
+        (dashboard.epics, settings.epic_csv_url),
+    ):
+        if configured:
+            scheduler.add_job(
+                cache.warm,
+                "interval",
+                seconds=dashboard.WARM_CHECK_SECONDS,
+                next_run_time=datetime.now(UTC),
+                coalesce=True,
+                max_instances=1,
+            )
     scheduler.start()
     yield
     scheduler.shutdown()

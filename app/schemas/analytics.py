@@ -99,7 +99,12 @@ class EpicData(BaseModel):
     prices: dict[str, int] = Field(default_factory=dict)
 
 
-class EpicResponse(BaseModel):
+class SnapshotInfo(BaseModel):
+    updated_at: int
+    stale: bool
+
+
+class EpicResponse(SnapshotInfo):
     status: str = "success"
     data: EpicData
 
@@ -121,3 +126,14 @@ class TimelineResponse(BaseModel):
 class SummaryCardsResponse(BaseModel):
     status: str = "success"
     data: SummaryCardsData
+
+
+class AllianceDashboardData(BaseModel):
+    stats: ParetoData
+    timeline: TimelineData
+    summary: SummaryCardsData
+
+
+class AllianceDashboardResponse(SnapshotInfo):
+    status: str = "success"
+    data: AllianceDashboardData
