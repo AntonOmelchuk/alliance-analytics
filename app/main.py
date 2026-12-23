@@ -21,6 +21,7 @@ from app.api.routers import (
 from app.core.config import settings
 from app.core.firebase import init_firebase
 from app.core.logging import setup_logging
+from app.core.web_origins import DEV_ORIGIN
 from app.services.push_worker import check_and_send_push_notifications
 
 setup_logging(settings.log_level)
@@ -46,7 +47,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origins,
+    allow_origins=[*settings.cors_origins, DEV_ORIGIN],
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["*"],

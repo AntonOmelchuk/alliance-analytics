@@ -64,3 +64,11 @@ permissions are checked before publishing.
 The recurring Web Push key `clan-pvp` targets 19:00 UTC Monday through Saturday.
 Discord skip dates have no effect on subscriptions. Deduplication includes the event key
 so simultaneous siege or boss reminders still reach subscribed devices.
+
+### Shared development frontend
+
+The Render API accepts the exact branch origin https://iron-gates-git-dev-tobe-l2.vercel.app
+alongside the configured CORS origins. Keep DISCORD_REDIRECT_URI set to the production callback.
+Register https://iron-gates-git-dev-tobe-l2.vercel.app/auth/callback as an additional redirect
+on the same Discord OAuth2 application. Only requests from the stable dev origin select it.
+The same Firebase roles, data and notification workers apply. No second worker is needed.
