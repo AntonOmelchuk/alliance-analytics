@@ -214,77 +214,57 @@ def analyze_clan_data(df: pd.DataFrame) -> dict:
     }
 
 
+TIMELINE_FIELDS = {"date", "action", "event_label", "total_players"}
+FIRST_CP_COLUMN = 5  # AllyActivities starts its party columns at F.
+
+
+def _sheet_int(value: object) -> int:
+    try:
+        return int(float(str(value).replace(",", "")))
+    except (ValueError, TypeError, OverflowError):
+        return 0
+
+
 def get_clan_timeline_data() -> dict:
     empty = {"current_snapshot": [], "timeline": []}
     try:
         df = pd.read_csv(settings.time_series_csv_url, header=None)
-        if df.empty:
+        if len(df) < 4 or df.shape[1] <= FIRST_CP_COLUMN:
             return empty
 
-        cp_exclusions = get_cp_ignore_list().union(get_inactive_cp_list())
-        cp_names = df.iloc[3, 5:48].tolist()
-        cp_points_raw = df.iloc[2, 5:48].tolist()
-
+        exclusions = get_cp_ignore_list() | get_inactive_cp_list() | TIMELINE_FIELDS
+        # CP slots can be empty or added anywhere to the right. Keep the original
+        # column positions for both the points row and every attendance row.
+        columns = []
         current_cp_snapshot = []
-        for name, pts in zip(cp_names, cp_points_raw, strict=False):
-            if pd.isna(name) or str(name).strip() == "" or str(name).lower() == "nan":
+        for index, raw_name in enumerate(df.iloc[3, FIRST_CP_COLUMN:], start=FIRST_CP_COLUMN):
+            name = str(raw_name).strip()
+            if pd.isna(raw_name) or not name or name.lower() in exclusions:
                 continue
-            clean_name = str(name).strip()
-            if clean_name.lower() in cp_exclusions:
-                continue
-            try:
-                clean_pts = int(float(str(pts).replace(",", "")))
-            except (ValueError, TypeError):
-                clean_pts = 0
-            if clean_pts > 0:
-                current_cp_snapshot.append({"cp_name": clean_name, "points": clean_pts})
+            columns.append((index, name))
+            points = _sheet_int(df.iat[2, index])
+            if points > 0:
+                current_cp_snapshot.append({"cp_name": name, "points": points})
 
-        history_slice = df.iloc[4:].copy()
         timeline_records = []
-        for _, row in history_slice.iterrows():
-            date_val = row.iloc[2]
-            action_val = row.iloc[1]
-            players_val = row.iloc[0]
-
-            if pd.isna(date_val) or str(date_val).strip() == "" or str(date_val).lower() == "nan":
+        for row in df.iloc[4:].itertuples(index=False, name=None):
+            if pd.isna(row[2]) or not str(row[2]).strip():
+                continue
+            attendance = {name: _sheet_int(row[index]) for index, name in columns}
+            if not any(count > 0 for count in attendance.values()):
                 continue
 
-            date_str = str(date_val).strip()
-            action_str = str(action_val).strip() if pd.notna(action_val) else "Event"
-            event_label = f"{date_str} - {action_str}"
-
-            try:
-                total_players = int(float(str(players_val).replace(",", "")))
-            except (ValueError, TypeError):
-                total_players = 0
-
-            record: dict = {
-                "date": date_str,
-                "action": action_str,
-                "event_label": event_label,
-                "total_players": total_players,
-            }
-
-            has_data = False
-            for idx, cp_name in enumerate(cp_names):
-                if pd.isna(cp_name) or str(cp_name).strip() == "":
-                    continue
-                clean_cp = str(cp_name).strip()
-                if clean_cp.lower() in cp_exclusions:
-                    continue
-
-                col_index = 5 + idx
-                raw_val = row.iloc[col_index] if col_index < len(row) else 0
-                try:
-                    val = int(float(str(raw_val).replace(",", "")))
-                except (ValueError, TypeError):
-                    val = 0
-                record[clean_cp] = val
-                if val > 0:
-                    has_data = True
-
-            if has_data:
-                timeline_records.append(record)
+            date_str = str(row[2]).strip()
+            action = str(row[1]).strip() if pd.notna(row[1]) else "Event"
+            timeline_records.append(
+                {
+                    "date": date_str,
+                    "action": action,
+                    "event_label": f"{date_str} - {action}",
+                    "total_players": _sheet_int(row[0]),
+                    **attendance,
+                }
+            )
 
         return {"current_snapshot": current_cp_snapshot, "timeline": timeline_records}
     except Exception:
@@ -439,6 +419,7 @@ def get_epic_data() -> dict:
 
 
 def get_summary_cards_data(timeline_records: list[dict]) -> dict:
+    """Summarize rows already filtered by get_clan_timeline_data."""
     empty = {
         "weekly_mvp_cp": "N/A",
         "peak_event_players": 0,
@@ -449,7 +430,6 @@ def get_summary_cards_data(timeline_records: list[dict]) -> dict:
     if not timeline_records:
         return empty
 
-    cp_exclusions = get_cp_ignore_list().union(get_inactive_cp_list())
     total_events = len(timeline_records)
     peak_record = max(timeline_records, key=lambda item: item.get("total_players", 0))
     recent_events_count = 10
@@ -462,10 +442,9 @@ def get_summary_cards_data(timeline_records: list[dict]) -> dict:
     weekly_avg_turnout = round(total_recent_players / len(recent_events), 1) if recent_events else 0
 
     cp_recent_attendance: dict[str, int] = {}
-    system_keys = {"date", "action", "event_label", "total_players"}
     for event in recent_events:
         for key, val in event.items():
-            if key in system_keys or key.lower() in cp_exclusions:
+            if key in TIMELINE_FIELDS:
                 continue
             try:
                 num_val = int(val)
