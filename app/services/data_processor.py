@@ -2,13 +2,14 @@ import logging
 import re
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, timedelta
 from io import BytesIO
 
 import pandas as pd
 import requests
 
 from app.core.config import settings
+from app.services.attendance_dates import event_dates, utc_today
 
 logger = logging.getLogger(__name__)
 
@@ -241,7 +242,7 @@ def _sheet_int(value: object) -> int:
 def get_clan_timeline_data(
     df: pd.DataFrame | None = None, excluded_cps: set[str] | None = None
 ) -> dict:
-    empty = {"current_snapshot": [], "timeline": []}
+    empty = {"current_snapshot": [], "timeline": [], "event_dates": []}
     try:
         if df is None:
             df = pd.read_csv(settings.time_series_csv_url, header=None)
@@ -284,7 +285,11 @@ def get_clan_timeline_data(
                 }
             )
 
-        return {"current_snapshot": current_cp_snapshot, "timeline": timeline_records}
+        return {
+            "current_snapshot": current_cp_snapshot,
+            "timeline": timeline_records,
+            "event_dates": event_dates(timeline_records, utc_today()),
+        }
     except Exception:
         logger.exception("Error fetching timeline data")
         return empty
@@ -435,8 +440,9 @@ def get_epic_data() -> dict:
         return EMPTY_EPIC_PAYLOAD
 
 
-def get_summary_cards_data(timeline_records: list[dict]) -> dict:
-    """Summarize rows already filtered by get_clan_timeline_data."""
+def get_summary_cards_data(history: dict) -> dict:
+    """Keep lifetime totals and use the last seven UTC dates for weekly metrics."""
+    timeline_records = history["timeline"]
     empty = {
         "weekly_mvp_cp": "N/A",
         "peak_event_players": 0,
@@ -449,14 +455,20 @@ def get_summary_cards_data(timeline_records: list[dict]) -> dict:
 
     total_events = len(timeline_records)
     peak_record = max(timeline_records, key=lambda item: item.get("total_players", 0))
-    recent_events_count = 10
-    recent_events = (
-        timeline_records[-recent_events_count:]
-        if len(timeline_records) >= recent_events_count
-        else timeline_records
-    )
+    today = utc_today()
+    start = (today - timedelta(days=6)).isoformat()
+    end = today.isoformat()
+    recent_events = [
+        row
+        for row, day in zip(timeline_records, history["event_dates"], strict=True)
+        if day and start <= day <= end
+    ]
     total_recent_players = sum(event.get("total_players", 0) for event in recent_events)
-    weekly_avg_turnout = round(total_recent_players / len(recent_events), 1) if recent_events else 0
+    # Round positive counts to the nearest tenth, matching Math.round in the dashboard.
+    weekly_avg_turnout = 0.0
+    if recent_events:
+        count = len(recent_events)
+        weekly_avg_turnout = ((total_recent_players * 10 + count // 2) // count) / 10
 
     cp_recent_attendance: dict[str, int] = {}
     for event in recent_events:
@@ -467,7 +479,8 @@ def get_summary_cards_data(timeline_records: list[dict]) -> dict:
                 num_val = int(val)
             except (ValueError, TypeError):
                 num_val = 0
-            cp_recent_attendance[key] = cp_recent_attendance.get(key, 0) + num_val
+            if num_val > 0:
+                cp_recent_attendance[key] = cp_recent_attendance.get(key, 0) + num_val
 
     weekly_mvp = (
         max(cp_recent_attendance, key=cp_recent_attendance.get) if cp_recent_attendance else "N/A"

@@ -96,7 +96,7 @@ def load_points() -> AllianceDashboardData:
     return AllianceDashboardData(
         stats=stats,
         timeline=timeline,
-        summary=data.get_summary_cards_data(timeline["timeline"]),
+        summary=data.get_summary_cards_data(timeline),
     )
 
 

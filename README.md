@@ -36,6 +36,13 @@ Positive points are required only for the points snapshot.
 `GET /api/timeline` returns `data.current_snapshot`, `data.timeline` and a top-level `summary`
 computed from the same filtered events. `GET /api/summary` remains available for older clients.
 
+The timeline includes a parallel `event_dates` array of ISO dates. A missing or invalid date
+is represented by `null`. Original display labels and CP columns stay intact. Keep activities
+in chronological order and include the year where possible. For day/month labels the API
+infers years backwards from the current UTC date, using large month jumps for year boundaries.
+Weekly MVP and turnout cover today and the preceding six UTC dates. Lifetime totals and peak
+attendance include all recorded events, even those with unreadable dates.
+
 ## Dashboard cache
 
 `GET /api/alliance-stats` returns `data.stats` (DKP), `data.timeline` (points snapshot and

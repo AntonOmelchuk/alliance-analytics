@@ -1,5 +1,6 @@
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 from threading import Barrier
 from unittest.mock import Mock, patch
 
@@ -14,6 +15,7 @@ from app.services import data_processor as data
 
 class DashboardTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.object(data, "utc_today", return_value=date(2026, 12, 12)))
         self.clock = self.enterContext(patch.object(board, "monotonic", return_value=1000))
         self.wall = self.enterContext(patch.object(board, "time", return_value=100000))
         self.enterContext(patch.object(board, "points", board.DashboardCache(board.load_points)))
@@ -58,6 +60,7 @@ class DashboardTests(unittest.TestCase):
             payload = first["data"]
             self.assertEqual([cp["cp_name"] for cp in payload["stats"]["pareto"]], ["BrB1"])
             event = payload["timeline"]["timeline"][0]
+            self.assertEqual(payload["timeline"]["event_dates"], ["2026-12-12"])
             self.assertEqual(set(event) - data.TIMELINE_FIELDS, {"BrB1"})
             self.assertEqual(payload["summary"]["weekly_mvp_cp"], "BrB1")
             self.assertEqual(payload["summary"]["total_events"], 1)

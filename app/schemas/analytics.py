@@ -42,6 +42,7 @@ class CPSnapshotItem(BaseModel):
 class TimelineData(BaseModel):
     current_snapshot: list[CPSnapshotItem]
     timeline: list[dict[str, Any]] = Field(default_factory=list)
+    event_dates: list[str | None] = Field(default_factory=list)
 
 
 class EpicSummary(BaseModel):
