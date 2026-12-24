@@ -1,5 +1,6 @@
 import csv
 import unittest
+from datetime import date
 from io import StringIO
 from unittest.mock import patch
 
@@ -46,6 +47,7 @@ def activities():
 
 class TimelineTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.object(data, "utc_today", return_value=date(2026, 12, 5)))
         app = FastAPI()
         app.include_router(analytics.router)
         self.client = TestClient(app)
@@ -93,5 +95,60 @@ class TimelineTests(unittest.TestCase):
         ):
             self.sheet.return_value = frame
             payload = self.client.get("/api/timeline").json()
-            self.assertEqual(payload["data"], {"current_snapshot": [], "timeline": []})
+            self.assertEqual(
+                payload["data"], {"current_snapshot": [], "timeline": [], "event_dates": []}
+            )
             self.assertEqual(payload["summary"]["total_events"], 0)
+
+
+class AttendancePeriodTests(unittest.TestCase):
+    def test_sheet_dates_across_new_year_and_leap_day(self):
+        labels = ["29-Feb", "01.12.26", "29/12/26", "bad", "31/12", "01-Jan", "2027-01-02"]
+        records = [{"date": label} for label in labels]
+        self.assertEqual(
+            data.event_dates(records, date(2027, 1, 2)),
+            [
+                "2024-02-29",
+                "2026-12-01",
+                "2026-12-29",
+                None,
+                "2026-12-31",
+                "2027-01-01",
+                "2027-01-02",
+            ],
+        )
+
+    def test_week_counts_all_events_on_seven_dates_and_excludes_future(self):
+        rows = [
+            {"date": "28-Dec", "Old": 50, "total_players": 50},
+            {"date": "29-Dec", "Early": 14, "total_players": 14},
+            *[{"date": "04-Jan", "Late": 1, "total_players": 3} for _ in range(10)],
+            {"date": "05-Jan-2027", "Future": 20, "total_players": 20},
+        ]
+        today = date(2027, 1, 4)
+        with patch.object(data, "utc_today", return_value=today):
+            summary = data.get_summary_cards_data(
+                {"timeline": rows, "event_dates": data.event_dates(rows, today)}
+            )
+        self.assertEqual(summary["weekly_mvp_cp"], "Early")
+        self.assertEqual(summary["weekly_avg_turnout"], 4)
+        self.assertEqual(summary["peak_event_players"], 50)
+        self.assertEqual(summary["total_events"], 13)
+
+    def test_turnout_rounds_half_up_like_the_browser(self):
+        with patch.object(data, "utc_today", return_value=date(2026, 12, 24)):
+            summary = data.get_summary_cards_data(
+                {
+                    "timeline": [{"total_players": n} for n in (2, 2, 2, 3)],
+                    "event_dates": ["2026-12-24"] * 4,
+                }
+            )
+        self.assertEqual(summary["weekly_avg_turnout"], 2.3)
+
+    def test_empty_week_does_not_fall_back_to_old_events(self):
+        with patch.object(data, "utc_today", return_value=date(2026, 12, 24)):
+            summary = data.get_summary_cards_data(
+                {"timeline": [{"Old": 9, "total_players": 9}], "event_dates": ["2026-12-17"]}
+            )
+        self.assertEqual(summary["weekly_mvp_cp"], "N/A")
+        self.assertEqual(summary["weekly_avg_turnout"], 0)

@@ -38,7 +38,7 @@ def get_timeline() -> dict:
     return {
         "status": "success",
         "data": convert_types(data),
-        "summary": get_summary_cards_data(data["timeline"]),
+        "summary": get_summary_cards_data(data),
     }
 
 
@@ -66,5 +66,5 @@ def get_epics(refresh: bool = False) -> dict:
 @router.get("/summary", response_model=SummaryCardsResponse)
 def get_summary() -> dict:
     timeline_res = get_clan_timeline_data()
-    summary_data = get_summary_cards_data(timeline_res.get("timeline", []))
+    summary_data = get_summary_cards_data(timeline_res)
     return {"status": "success", "data": summary_data}
