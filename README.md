@@ -103,3 +103,18 @@ alongside the configured CORS origins. Keep DISCORD_REDIRECT_URI set to the prod
 Register https://iron-gates-git-dev-tobe-l2.vercel.app/auth/callback as an additional redirect
 on the same Discord OAuth2 application. Only requests from the stable dev origin select it.
 The same Firebase roles, data and notification workers apply. No second worker is needed.
+
+### System Status
+
+The stable dev and production sites send optional reports to `POST /api/system/activity`
+at most every 15 minutes per active tab. Each browser profile replaces its previous
+snapshot. Opting out calls `POST /api/system/activity/remove`. Both operations use the
+request origin and an installation UUID. Only verified Firebase Discord sessions can
+attach a nickname. Anonymous reports omit names, OS and browser details.
+
+`GET /api/system/status?environment=production&period=week` accepts `dev` or `production`
+and `day` or `week`. The API checks the current ADMIN role in Firebase for every read.
+It returns member snapshots and grouped guest counts. Keep the new top-level
+`client_activity_v1` node private (no client read/write grants, including at the database
+root). The Admin SDK handles access. No new secrets are required. Snapshots older
+than seven days drop out of the results and are purged on startup and every six hours.

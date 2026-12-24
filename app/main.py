@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
 from app.api.routers import (
+    activity,
     analytics,
     auth,
     gvg_setup,
@@ -23,6 +24,7 @@ from app.core.config import settings
 from app.core.firebase import init_firebase
 from app.core.logging import setup_logging
 from app.core.web_origins import DEV_ORIGIN
+from app.services import activity as client_activity
 from app.services import dashboard
 from app.services.push_worker import check_and_send_push_notifications
 
@@ -35,6 +37,9 @@ scheduler = AsyncIOScheduler()
 async def lifespan(_app: FastAPI):
     init_firebase()
     scheduler.add_job(check_and_send_push_notifications, "interval", minutes=1)
+    scheduler.add_job(
+        client_activity.prune_inactive, "interval", hours=6, next_run_time=datetime.now(UTC)
+    )
     for cache, configured in (
         (dashboard.points, settings.sheet_csv_url and settings.time_series_csv_url),
         (dashboard.epics, settings.epic_csv_url),
@@ -69,6 +74,7 @@ app.add_middleware(
 )
 
 app.include_router(health.router)
+app.include_router(activity.router)
 app.include_router(analytics.router)
 app.include_router(push.router)
 app.include_router(auth.router)
