@@ -26,6 +26,7 @@ from app.core.logging import setup_logging
 from app.core.web_origins import DEV_ORIGIN
 from app.services import activity as client_activity
 from app.services import dashboard
+from app.services.api_totals import ApiTotals, CountApiResponses
 from app.services.push_worker import check_and_send_push_notifications
 
 setup_logging(settings.log_level)
@@ -65,6 +66,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.state.api_totals = ApiTotals()
+app.add_middleware(CountApiResponses, totals=app.state.api_totals)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[*settings.cors_origins, DEV_ORIGIN],

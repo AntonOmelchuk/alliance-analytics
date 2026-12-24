@@ -107,7 +107,8 @@ The same Firebase roles, data and notification workers apply. No second worker i
 ### System Status
 
 The stable dev and production sites send optional reports to `POST /api/system/activity`
-at most every 15 minutes per active tab. Each browser profile replaces its previous
+on startup and roughly every 15 minutes per active tab. Sharing is an optional browser
+setting that stays enabled until turned off or cleared. Each profile replaces its previous
 snapshot. Opting out calls `POST /api/system/activity/remove`. Both operations use the
 request origin and an installation UUID. Only verified Firebase Discord sessions can
 attach a nickname. Anonymous reports omit names, OS and browser details.
@@ -118,3 +119,10 @@ It returns member snapshots and grouped guest counts. Keep the new top-level
 `client_activity_v1` node private (no client read/write grants, including at the database
 root). The Admin SDK handles access. No new secrets are required. Snapshots older
 than seven days drop out of the results and are purged on startup and every six hours.
+This retention window is independent of the browser preference.
+
+The same admin response includes `api` with the worker start time, number of API
+responses and number of 5xx errors. These shared service totals span both sites
+and are independent of the selected activity window. Each API process keeps its
+own counters in memory until restart. No per-request details or identifiers are
+recorded by the counters. Preflights, pings and system endpoints are excluded.

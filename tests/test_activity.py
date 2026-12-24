@@ -10,6 +10,7 @@ from app.api.routers import activity as routes
 from app.core import discord_auth
 from app.core.web_origins import DEV_ORIGIN
 from app.services import activity
+from app.services.api_totals import ApiTotals
 
 
 class FakeRef:
@@ -42,6 +43,7 @@ class FakeRef:
 class ActivityTest(unittest.TestCase):
     def setUp(self):
         app = FastAPI()
+        app.state.api_totals = ApiTotals()
         app.include_router(routes.router)
         self.client = TestClient(app)
         self.headers = {"Origin": DEV_ORIGIN}
@@ -137,7 +139,10 @@ class ActivityTest(unittest.TestCase):
             self.assertFalse(self.get("environment=dev&period=day").json()["members"])
             self.assertTrue(self.get().json()["members"])
         with patch("app.services.activity.time.time", return_value=now + 8 * activity.DAY):
-            self.assertEqual(self.get().json(), {"members": [], "guests": []})
+            result = self.get().json()
+            self.assertEqual(result["members"], [])
+            self.assertEqual(result["guests"], [])
+            self.assertEqual(set(result["api"]), {"since", "requests", "serverErrors"})
             activity.prune_inactive()
         self.assertEqual(set(self.db), {"users/123", "users/123/role"})
 
