@@ -1,7 +1,9 @@
 import logging
 import re
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from io import BytesIO
 
 import pandas as pd
 import requests
@@ -59,7 +61,7 @@ EMPTY_EPIC_PAYLOAD: dict = {
 }
 
 
-def _fetch_firebase_name_set(endpoint_path: str) -> set[str]:
+def _fetch_firebase_name_set(endpoint_path: str, *, strict: bool = False) -> set[str]:
     try:
         if not settings.firebase_database_url:
             return set()
@@ -67,16 +69,15 @@ def _fetch_firebase_name_set(endpoint_path: str) -> set[str]:
         firebase_url = f"{settings.firebase_database_url.rstrip('/')}/{endpoint_path.lstrip('/')}"
         response = requests.get(firebase_url, timeout=5)
 
-        if response.status_code != 200 or not response.json():
-            return set()
-
+        response.raise_for_status()
         data = response.json()
+        if data is None:
+            return set()
+        if not isinstance(data, (dict, list)):
+            raise ValueError("Invalid Firebase CP list")
         names: set[str] = set()
 
         values = data.values() if isinstance(data, dict) else data
-        if not isinstance(values, list) and not hasattr(values, "__iter__"):
-            return set()
-
         for val in values:
             if isinstance(val, dict) and "name" in val:
                 names.add(str(val["name"]).strip().lower())
@@ -85,16 +86,27 @@ def _fetch_firebase_name_set(endpoint_path: str) -> set[str]:
 
         return names
     except Exception:
+        if strict:
+            raise
         logger.warning("Failed to fetch %s from Firebase", endpoint_path, exc_info=True)
         return set()
 
 
-def get_cp_ignore_list() -> set[str]:
-    return _fetch_firebase_name_set("cp_ignore_list.json")
+def get_cp_ignore_list(*, strict: bool = False) -> set[str]:
+    return _fetch_firebase_name_set("cp_ignore_list.json", strict=strict)
 
 
-def get_inactive_cp_list() -> set[str]:
-    return _fetch_firebase_name_set("inactive_cp.json")
+def get_inactive_cp_list(*, strict: bool = False) -> set[str]:
+    return _fetch_firebase_name_set("inactive_cp.json", strict=strict)
+
+
+def read_dashboard_csv(source, **options) -> pd.DataFrame:
+    """Bound time spent waiting for the configured Sheets export."""
+    if isinstance(source, str) and source.startswith(("https://", "http://")):
+        response = requests.get(source, timeout=(3, 10))
+        response.raise_for_status()
+        source = BytesIO(response.content)
+    return pd.read_csv(source, **options)
 
 
 def get_data_from_csv() -> pd.DataFrame:
@@ -146,7 +158,7 @@ def get_cp_list() -> list[dict]:
         return []
 
 
-def analyze_clan_data(df: pd.DataFrame) -> dict:
+def analyze_clan_data(df: pd.DataFrame, excluded_cps: set[str] | None = None) -> dict:
     empty_result = {
         "pareto": [],
         "summary": {
@@ -159,7 +171,8 @@ def analyze_clan_data(df: pd.DataFrame) -> dict:
     if df.empty:
         return empty_result
 
-    excluded_cps = get_cp_ignore_list().union(get_inactive_cp_list())
+    if excluded_cps is None:
+        excluded_cps = get_cp_ignore_list() | get_inactive_cp_list()
     max_col_index = 11
 
     if df.shape[1] <= max_col_index:
@@ -225,14 +238,19 @@ def _sheet_int(value: object) -> int:
         return 0
 
 
-def get_clan_timeline_data() -> dict:
+def get_clan_timeline_data(
+    df: pd.DataFrame | None = None, excluded_cps: set[str] | None = None
+) -> dict:
     empty = {"current_snapshot": [], "timeline": []}
     try:
-        df = pd.read_csv(settings.time_series_csv_url, header=None)
+        if df is None:
+            df = pd.read_csv(settings.time_series_csv_url, header=None)
         if len(df) < 4 or df.shape[1] <= FIRST_CP_COLUMN:
             return empty
 
-        exclusions = get_cp_ignore_list() | get_inactive_cp_list() | TIMELINE_FIELDS
+        if excluded_cps is None:
+            excluded_cps = get_cp_ignore_list() | get_inactive_cp_list()
+        exclusions = excluded_cps | TIMELINE_FIELDS
         # CP slots can be empty or added anywhere to the right. Keep the original
         # column positions for both the points row and every attendance row.
         columns = []
@@ -273,16 +291,12 @@ def get_clan_timeline_data() -> dict:
 
 
 def fetch_epic_prices() -> dict[str, int]:
-    try:
-        if not settings.firebase_database_url:
-            return DEFAULT_EPIC_PRICES
-        firebase_url = f"{settings.firebase_database_url.rstrip('/')}/epicPrices.json"
-        response = requests.get(firebase_url, timeout=5)
-        if response.status_code == 200 and response.json():
-            return response.json()
-    except Exception:
-        logger.warning("Failed to fetch epic prices from Firebase, using defaults")
-    return DEFAULT_EPIC_PRICES
+    if not settings.firebase_database_url:
+        return DEFAULT_EPIC_PRICES
+    firebase_url = f"{settings.firebase_database_url.rstrip('/')}/epicPrices.json"
+    response = requests.get(firebase_url, timeout=5)
+    response.raise_for_status()
+    return response.json() or DEFAULT_EPIC_PRICES
 
 
 def get_epic_data() -> dict:
@@ -290,13 +304,16 @@ def get_epic_data() -> dict:
         if not settings.epic_csv_url:
             return EMPTY_EPIC_PAYLOAD
 
-        inactive_list = get_inactive_cp_list()
-        df = pd.read_csv(settings.epic_csv_url)
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            inactive = pool.submit(get_inactive_cp_list, strict=True)
+            prices = pool.submit(fetch_epic_prices)
+            df = read_dashboard_csv(settings.epic_csv_url)
+            inactive_list = inactive.result()
+            epic_prices = prices.result()
 
         if df.empty or df.shape[1] < 5:
             return EMPTY_EPIC_PAYLOAD
 
-        epic_prices = fetch_epic_prices()
         df_slice = df.iloc[:, :5].copy()
         df_slice.columns = ["farm_date", "epic_name", "is_shared", "cp_name", "share_date"]
         df_slice = df_slice.dropna(subset=["epic_name"])

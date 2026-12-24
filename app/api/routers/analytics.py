@@ -1,19 +1,20 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
 from app.core.serialization import convert_types
 from app.schemas.analytics import (
+    AllianceDashboardResponse,
     CPRecord,
     EpicResponse,
     ParetoResponse,
     SummaryCardsResponse,
     TimelineResponse,
 )
+from app.services import dashboard
 from app.services.data_processor import (
     analyze_clan_data,
     get_clan_timeline_data,
     get_cp_list,
     get_data_from_csv,
-    get_epic_data,
     get_summary_cards_data,
 )
 
@@ -41,9 +42,25 @@ def get_timeline() -> dict:
     }
 
 
+def _snapshot(cache: dashboard.DashboardCache, refresh: bool) -> dict:
+    try:
+        return cache.get(refresh)
+    except dashboard.SnapshotUnavailable as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Statistics temporarily unavailable",
+            headers={"Retry-After": str(dashboard.RETRY_SECONDS)},
+        ) from exc
+
+
+@router.get("/alliance-stats", response_model=AllianceDashboardResponse)
+def get_alliance_stats(refresh: bool = False) -> dict:
+    return _snapshot(dashboard.points, refresh)
+
+
 @router.get("/epics", response_model=EpicResponse)
-def get_epics() -> dict:
-    return {"status": "success", "data": convert_types(get_epic_data())}
+def get_epics(refresh: bool = False) -> dict:
+    return _snapshot(dashboard.epics, refresh)
 
 
 @router.get("/summary", response_model=SummaryCardsResponse)
