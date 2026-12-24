@@ -66,4 +66,7 @@ def system_status(
     if db.reference(f"users/{uid}/role").get() != "ADMIN":
         raise HTTPException(403, "Administrator access required.")
     response.headers["Cache-Control"] = "private, no-store"
-    return activity.overview(environment, 1 if period == "day" else 7)
+    return {
+        **activity.overview(environment, 1 if period == "day" else 7),
+        "api": request.app.state.api_totals.snapshot(),
+    }
