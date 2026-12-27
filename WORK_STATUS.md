@@ -1,0 +1,40 @@
+# Respawn — Backend work status
+
+## Shared checkpoint — 2026-12-27 (GitHub snapshot before these docs)
+
+| Repo / branch | Head at audit | State |
+| --- | --- | --- |
+| Frontend main | [0cf1a079](https://github.com/AntonOmelchuk/boss-schedule/commit/0cf1a079b07f0502525ab2890769a3caff40b098) | #192 merged Dec 24 |
+| Frontend dev | [7587ed88](https://github.com/AntonOmelchuk/boss-schedule/commit/7587ed8819fda723f8137707ea19f5e4a39a63e5) | #197 merged Dec 27; package version 1.12.0 |
+| Backend main | [592fae54](https://github.com/AntonOmelchuk/alliance-analytics/commit/592fae546101f46a8baf5c3b6f27f93869ac34a7) | #21 merged Dec 23 |
+| Backend dev | [3581ef7a](https://github.com/AntonOmelchuk/alliance-analytics/commit/3581ef7ac2a5125ebd923b334d235fcf35a73712) | #30 merged Dec 27 |
+| Bot master | [f3305b7c](https://github.com/AntonOmelchuk/IronGatesManager/commit/f3305b7ce752757b3f2040f93c1656adbd2b52b2) | #16 merged Dec 27 |
+
+GitHub compare (main...dev): frontend diverged, 16 ahead / 5 behind; backend diverged, 16 ahead / 10 behind. These are commit ancestry counts, not proof of missing features; review actual diffs and merge conflicts before a release. Do not reset or force-push either branch.
+
+Open functional PRs at audit: [backend #31](https://github.com/AntonOmelchuk/alliance-analytics/pull/31) and [frontend #198](https://github.com/AntonOmelchuk/boss-schedule/pull/198), both target dev. No standalone open GitHub issues or bot PRs were returned. This does not mean there is no backlog; see below. Documentation PRs created after this snapshot are intentionally excluded.
+
+## Resume sequence
+
+1. Recheck the latest commits, open PRs, review comments and checks; the snapshot may be stale.
+2. CP Comparison #197 is merged to dev, not pending implementation. Smoke test the shared dev UI against compatible API, including CP Details and member statistics; avoid production mutations.
+3. System Status is separate from CP Comparison. Review backend #31 first, then frontend #198 rebased/merged with current dev if necessary. Prior owner requirements: aggregate launches, latest signed-in version and launch mode, nickname search, no visit history, guest aggregates only, and short Settings disclosure without mentioning the admin. The current feature-branch Settings copy was checked and omits that mention. Preserve private status authorization. Review transparency, data minimization, retention and abuse controls; do not expand telemetry without a new decision.
+4. Verify the public Firebase read/admin-write rules for Clan PVP disabled dates, private telemetry paths and bot test requests in the actual deployed rules; repository code alone does not confirm them. Verify workers and API deployments before enabling the cancellation control. The stable dev rewrites currently point to the same Render API as production.
+5. When authorized, coordinate release: compatible backend deployed first, matching bot deployed for alerts, then frontend. Verify exact hosts, /api/ping, version.json, API contracts, PWA update, Discord routing and UTC cancellations. Do not assume deployment just because a PR merged.
+
+## Audit limits
+
+Read GitHub repository metadata, branch lists, commit history, recent PRs, open issues, source trees, manifests, READMEs and selected source/feature-branch files; recovered prior owner decisions from earlier conversation context. This is not a line-by-line security audit. Runtime deployments, CI outcomes, Firebase Console rules and actual Discord/Google Sheets operations were not checked. Test counts below are quoted from existing PR reports, not re-run here. No app files, data, deployments or rules were changed by the documentation work.
+
+## Backend-specific state
+
+Merged into dev: [#23](https://github.com/AntonOmelchuk/alliance-analytics/pull/23) stable dev origin; [#24](https://github.com/AntonOmelchuk/alliance-analytics/pull/24) all eligible AllyActivities columns; [#25](https://github.com/AntonOmelchuk/alliance-analytics/pull/25) dashboard cache; [#26](https://github.com/AntonOmelchuk/alliance-analytics/pull/26) private System Status; [#27](https://github.com/AntonOmelchuk/alliance-analytics/pull/27) independent API totals; [#28](https://github.com/AntonOmelchuk/alliance-analytics/pull/28) UTC periods and date array; [#29](https://github.com/AntonOmelchuk/alliance-analytics/pull/29) disabled/weekend Clan PVP Web Push; [#30](https://github.com/AntonOmelchuk/alliance-analytics/pull/30) public aggregate CP member activity. #30 reported 41 tests and Ruff, plus real workbook read-only validation with mocked directory and matching Iron Gates aggregate comparison. Runtime deploy unverified.
+
+Open: [#31](https://github.com/AntonOmelchuk/alliance-analytics/pull/31), feat/launch-and-member-versions @ 70e9bbd3 -> dev.
+Adds POST /api/system/launch and /member-version; bounded atomic daily counters segregated by environment, separate verified latest member build per mobile/desktop class, server-resolved nickname, seven UTC calendar days, no per-account launch history. GET /api/system/status?scope=launches remains ADMIN-only; legacy optional profile reports separate. No new client Firebase permissions or secrets. Reported 43 Python tests, Ruff and diff check. Requires review and deployment before frontend #198.
+
+## Backlog / verification
+- Confirm Render actually runs a version supporting /api/cp-activity for frontend #195–197; verify /api/alliance-stats freshness and older fallback endpoints.
+- Review launch aggregation bounds, rate/abuse protection, privacy, role validation, expired record pruning and old-client behavior before release. Verify private RTDB rules rather than relying on code.
+- Confirm disabled date node and push deduplication with bot/frontend versions in controlled tests; real live sends not authorized during audit.
+- AI screenshot DKP is a prior proposed workflow, not proven implemented. Current /api/ocr/parse-respawn is for respawn screenshots. Earlier analysis flagged that alliance DKP importer and member template may handle attendance markers differently; recheck exact target tab, dates, roster row, formulas and marker semantics with fixtures before any write. Use an authorized copy of the spreadsheet; do not expose raw member data.
