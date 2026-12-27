@@ -7,8 +7,9 @@ import httpx
 from fastapi import HTTPException, status
 from firebase_admin import db
 
-from app.core.sheets import spreadsheet_csv_url
+from app.core.sheets import extract_spreadsheet_id, spreadsheet_csv_url
 from app.services.alliance_roster import Party, get_alliance_parties
+from app.services.ig_analytics import DRIVER_COLUMN
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +67,7 @@ def get_registered_cp_names() -> list[str]:
     return sorted(get_cp_directory(), key=str.casefold)
 
 
-def get_cp_players(cp: str) -> list[str]:
+def cp_csv_url(cp: str) -> str | None:
     directory = get_cp_directory()
     record = directory.get(cp)
     if record is None:
@@ -74,14 +75,15 @@ def get_cp_players(cp: str) -> list[str]:
         record = next((v for k, v in directory.items() if k.strip().casefold() == key), None)
     url = record.get("url") if isinstance(record, dict) else record
     if not isinstance(url, str) or not url.strip():
-        return []
-
+        return None
     try:
-        csv_url = spreadsheet_csv_url(url.strip())
+        return spreadsheet_csv_url(url.strip())
     except ValueError:
         logger.warning("Invalid Google Sheets link in CP directory for %r", cp)
-        return []
+        return None
 
+
+def read_cp_rows(csv_url: str, cp: str, *, limit: int | None = None) -> list[list[str]]:
     try:
         response = httpx.get(csv_url, follow_redirects=True, timeout=10)
         response.raise_for_status()
@@ -89,7 +91,7 @@ def get_cp_players(cp: str) -> list[str]:
             raise ValueError("Roster export returned HTML.")
 
         rows = csv.reader(StringIO(response.text.lstrip("\ufeff")), strict=True)
-        names = next(islice(rows, 2, 3), ())[5:]
+        return list(islice(rows, limit))
     except (httpx.HTTPError, csv.Error, ValueError) as exc:
         logger.warning("Unable to read CP roster for %r: %s", cp, type(exc).__name__)
         raise HTTPException(
@@ -97,6 +99,52 @@ def get_cp_players(cp: str) -> list[str]:
             detail="The CP roster could not be read from Google Sheets.",
         ) from exc
 
+
+def named_activity_url(csv_url: str) -> str:
+    sheet_id = extract_spreadsheet_id(csv_url)
+    return (
+        f"https://docs.google.com/spreadsheets/d/{sheet_id}/gviz/tq"
+        "?tqx=out:csv&sheet=AllyActivity&headers=1"
+    )
+
+
+def activity_header(rows: list[list[str]]) -> int | None:
+    for index, row in enumerate(rows[:5]):
+        if (
+            len(row) > 5
+            and row[0].strip().casefold() in {"ally action", "action", "event"}
+            and row[1].strip().casefold() == "date"
+        ):
+            return index
+    return None
+
+
+def member_columns(header: list[str]) -> list[tuple[str, int]]:
+    columns: dict[str, tuple[str, int]] = {}
+    for i, value in enumerate(header[5:], 5):
+        name = value.strip()
+        key = name.casefold()
+        if DRIVER_COLUMN.fullmatch(name) or key == "sum of inactive":
+            break
+        if key not in {"", "nan", "none", "null"}:
+            columns.setdefault(key, (name, i))
+    return list(columns.values())
+
+
+def get_cp_players(cp: str) -> list[str]:
+    url = cp_csv_url(cp)
+    if not url:
+        return []
+    rows = read_cp_rows(url, cp, limit=3)
+    # Share links usually open CP Control Panel. Its third row holds totals, not nicknames.
+    if rows and len(rows[0]) > 1 and rows[0][1].strip().casefold() == "character name":
+        rows = read_cp_rows(named_activity_url(url), cp, limit=3)
+        if activity_header(rows) is None:
+            return []
+    index = activity_header(rows)
+    if index is not None:
+        return [name for name, _ in member_columns(rows[index])]
+    names = rows[2][5:] if len(rows) >= 3 else []
     return list(
         dict.fromkeys(
             name
