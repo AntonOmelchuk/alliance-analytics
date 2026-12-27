@@ -21,9 +21,23 @@ same roster, falling back to Firebase `cp_list` on failure. The separate `SHEET_
 to drive DKP totals and `/api/cp-list`.
 
 Each `cp_list/<name>` entry accepts an optional Google Sheets link in a string or an object with a `url` field.
-`GET /api/cp-players?cp=<name>` reads nicknames from row 3, from column F onward, of the tab
-specified by the link’s `gid`. The backend needs read access to the CSV export.
-CPs without a roster return an empty nickname list for manual entry.
+`GET /api/cp-players?cp=<name>` supports legacy nickname lists (third row from column F) and
+the **AllyActivity** template. A workbook that opens on CP Control Panel uses AllyActivity
+for nicknames. The backend needs read access to the CSV export. Missing links still allow manual entry.
+
+### CP member statistics
+
+`GET /api/cp-activity?cp=<name>` returns member names and aggregated counts, percentages and maximum
+consecutive attendance for 7, 30, 90 UTC calendar days and all time (key `0`). Filter against
+the CP's own dated rows, including missed events. An empty period has no ranking.
+Sheets and raw attendance logs are not returned. Each worker reuses a snapshot for up to five
+minutes, expiring at UTC midnight or on a change of source URL.
+
+In **Admin → CP list**, paste the workbook share link. A plain link selects **AllyActivity**
+by name. A link with a gid checks that tab first. The template has Ally Action and Date in A/B,
+then individual member names from F until Driver or Sum of Inactive. Supported presence
+markers include `1`, `TRUE` and `+`. Iron Gates retains its configured `CP_SHEET_TAB2_URL` and
+existing member exclusions. Only add links for CPs that want these statistics shown publicly.
 
 ## CP attendance
 
