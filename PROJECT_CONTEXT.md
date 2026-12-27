@@ -1,0 +1,50 @@
+# Respawn — Backend context
+Last reviewed: 2026-12-27, dev 3581ef7a.
+
+## Shared project map
+
+Respawn is the Lineage II alliance management project (The 3rd Side / Iron Gates), not a single repository.
+
+| Repository | Responsibility | Integration branch / release branch |
+| --- | --- | --- |
+| [boss-schedule](https://github.com/AntonOmelchuk/boss-schedule) | React web app and PWA | dev / main |
+| [alliance-analytics](https://github.com/AntonOmelchuk/alliance-analytics) | FastAPI analytics, OAuth, Web Push and Discord publishing | dev / main |
+| [IronGatesManager](https://github.com/AntonOmelchuk/IronGatesManager) | Node.js Discord bot | topic branch / master |
+
+Production: https://iron-gates.vercel.app/  
+Stable shared development: https://iron-gates-git-dev-tobe-l2.vercel.app/
+
+Both stable websites use the same live Firebase data and forward /api requests to the Render backend. A DEV label does not mean sandbox data. Verify the deployed versions independently of GitHub branch heads. The bot also uses the shared Firebase database. Never run write-oriented smoke tests, Discord broadcasts, real push sends, OAuth changes or sheet writes against live services without an explicitly approved test scope. Use mocks, fixtures and a dedicated test destination.
+
+## Cross-repository contracts
+
+- Time calculations use UTC for schedules and calendar periods; user-facing times may be localized. Clan PVP is Mon–Fri 19:00–20:00 UTC, an independent recurring event. `regroups/clanPvp/skips/YYYY-MM-DD` suppresses only its automatic Discord reminder; `disabled/YYYY-MM-DD` cancels that occurrence on the site, in /event, in automatic Discord alerts and personal Web Push. Restore removes only the selected flag. Already sent messages are not deleted. All three apps must stay aligned.
+- Firebase RTDB supplies live schedules, ownership, profiles/roles, CP directory, Marketplace and bot settings. Google Sheets/CSV supplies DKP, attendance and loot. The backend mediates protected access; clients must not be granted broad database writes. Never expose credentials, private identifiers, member records or live data snapshots in these public repositories.
+- CP roster and attendance are different sources. The active/seasonal directory combines sheet and manual roster data; DKP overview and AllyActivities drive alliance points/attendance; a CP's linked AllyActivity sheet drives individual member statistics. No automatic nickname merging or sheet writes when reading statistics.
+- Marketplace: public viewing, guests and Discord-linked accounts may post; maintain ownership rules and moderation. GB is default; 1 GB = 500,000,000 Adena, 1 KK = 1,000,000 Adena; decimal GB, multiple items, Sell/Buy/Trade and Offers. Bump is normally allowed after 24h (moderator exception in UI). Discord delivery is per subscribed guild; price edits update the existing card, not a new post; refresh does not re-post; deletion removes the linked Discord message. Keep website and embed conversion in sync.
+- Schedule screenshots: website initiates; backend verifies Discord access and publishes to the guild's configured channel; bot manages /schedule set-channel and /schedule disable. Scheduled screenshot messages mention @everyone; Marketplace messages do not. Never use live pings for tests.
+- Preserve existing access roles, identity flows, cache contracts, translations and responsive UX. Review cross-repo changes together, deploy compatible API and notification workers before clients that need them.
+
+## Backend architecture
+
+Python >=3.11, FastAPI/Uvicorn, Gunicorn, Pydantic, Pandas/NumPy, Firebase Admin SDK, Requests/httpx, APScheduler and pywebpush. app/main.py includes routers, initializes Firebase, schedules Web Push every minute and cache warming/diagnostics pruning. main.py is ASGI entrypoint. Render hosting from README; exact deployment state not audited. Configuration in app/core/config.py (env variables, no committed secrets).
+
+| Domain | Main code |
+| --- | --- |
+| Analytics/cache | app/api/routers/analytics.py, app/services/data_processor.py, dashboard.py, attendance_dates.py |
+| CP directory/members | app/services/alliance_roster.py, players.py, party_activity.py; app/api/routers/players.py, auth.py |
+| Auth | app/core/discord_auth.py, firebase.py; app/api/routers/auth.py |
+| Push | app/services/push_worker.py, push_endpoints.py, clan_pvp.py; app/api/routers/push.py |
+| Discord screenshots | app/api/routers/schedule_discord.py |
+| System Status | app/api/routers/activity.py, app/services/activity.py, api_totals.py; app/schemas/activity.py |
+| Iron Gates/other | app/api/routers/iron_gates.py, ig_analytics.py, gvg_setup.py, ocr.py, proof.py; matching services |
+
+## Data/API contracts (dev)
+
+- /api/cp-list and /api/cp-stats use DKP overview; /api/timeline returns data.current_snapshot, data.timeline, and summary from same read; parallel ISO event_dates with null for unreadable dates. /api/summary legacy compatible. /api/alliance-stats returns data.stats, data.timeline, data.summary; /api/epics delivers stock and distributions. Combined snapshot routes return updated_at and stale, coalesce reads, 5-minute cache, 30s cooldown, 24h maximum stale; no usable data => 503 Retry-After: 30. Cache is per worker, startup warms configured sources and periodic warming while recently viewed.
+- AllyActivities uses header row 4 and points row 3, columns F onward; rows 5+ attendance. Exclude blank names, cp_ignore_list, inactive_cp, no eligible attendance. Positive points needed only for overview snapshot. Date inference from UTC calendar, chronological data, handle year boundary; weekly = today and six prior UTC dates. Preserve undated rows semantics where documented.
+- /api/alliance/parties returns Active/Seasonal data; sheet wins case-insensitive manual collision; cp_list/{name}/manualRoster supplements missing CPs without overwriting nickname links. Only Active shown on public clan board. /api/auth/profile/cps requires Firebase ID token and fallback to cp_list; /api/cp-players?cp=... supports legacy third-row F+ and AllyActivity format. Missing link permits manual entry.
+- /api/cp-activity?cp=... aggregates individual member rates, counts and longest consecutive event streak for 7/30/90/0 periods; uses that CP's own dated rows including missed events, no raw logs/links returned. Plain workbook URL selects AllyActivity, explicit gid checked first; template columns A/B for action/date, F onwards for members until boundary header. Supports 1/TRUE/+ markers for this parser. Iron Gates source/exclusions preserved. Five-minute per-source cache, invalidated on UTC midnight/URL change. Missing/empty is not fabricated zero.
+- Epic inventory: first five columns farm date, item, shared flag, recipient, share date; normalize dates and avoid adjacent stock summary double counting. Frontend distribution-date calculations depend on source chronology.
+- /api/ping health (GET/HEAD). Stable dev and production share API; exact dev origin selects Discord callback; do not widen allowed origins. SCHEDULE_DISCORD_BOT_TOKEN matches bot token and is server-only; verify Discord membership and channel write permissions before posting.
+- Legacy optional System Status on dev: POST /api/system/activity and /activity/remove (under /api/system), admin-only GET /api/system/status, private client_activity_v1, seven-day retention, separate in-memory per-worker API response and 5xx counters. Proposed replacement #31 is unmerged; details in WORK_STATUS.
