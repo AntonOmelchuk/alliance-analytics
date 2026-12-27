@@ -133,7 +133,9 @@ def _iter_events(events_ref: object):
     return []
 
 
-def _build_events_schedule(events_ref: object, now_utc: datetime) -> dict[str, dict]:
+def _build_events_schedule(
+    events_ref: object, now_utc: datetime, disabled: dict | None = None
+) -> dict[str, dict]:
     events_schedule: dict[str, dict] = {}
 
     for event_id, event_data in _iter_events(events_ref):
@@ -188,7 +190,7 @@ def _build_events_schedule(events_ref: object, now_utc: datetime) -> dict[str, d
             if existing is None or ts_ms < existing["timestamp"]:
                 events_schedule[event_name] = payload
 
-    events_schedule["clan-pvp"] = clan_pvp_event(now_utc)
+    events_schedule["clan-pvp"] = clan_pvp_event(now_utc, disabled)
     return events_schedule
 
 
@@ -201,7 +203,7 @@ async def check_and_send_push_notifications() -> None:
     logger.info("Push worker run at %s", now_utc.strftime("%Y-%m-%d %H:%M:%S UTC"))
 
     try:
-        events_ref = db.reference("regroups/events").get() or {}
+        regroups = db.reference("regroups").get() or {}
         subs_ref = db.reference("push_subscriptions").get() or {}
     except Exception:
         logger.exception("Failed to fetch data from Firebase")
@@ -211,7 +213,9 @@ async def check_and_send_push_notifications() -> None:
         logger.warning("No active subscriptions found")
         return
 
-    events_schedule = _build_events_schedule(events_ref, now_utc)
+    clan = regroups.get("clanPvp")
+    disabled = clan.get("disabled") if isinstance(clan, dict) else None
+    events_schedule = _build_events_schedule(regroups.get("events"), now_utc, disabled)
     logger.info("Processing %s subscription(s)", len(subs_ref))
 
     for sub_key, sub_data in subs_ref.items():

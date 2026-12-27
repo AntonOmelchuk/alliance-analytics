@@ -99,7 +99,9 @@ permissions are checked before publishing.
 
 ### Clan PVP reminders
 
-The recurring Web Push key `clan-pvp` targets 19:00 UTC Monday through Saturday.
+The recurring Web Push key `clan-pvp` targets 19:00 UTC Monday through Friday.
+Set `regroups/clanPvp/disabled/YYYY-MM-DD` to boolean `true` to omit that UTC date.
+The subscription remains active for the next enabled weekday.
 Discord skip dates have no effect on subscriptions. Deduplication includes the event key
 so simultaneous siege or boss reminders still reach subscribed devices.
 
