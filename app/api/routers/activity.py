@@ -9,7 +9,7 @@ from firebase_admin import db
 from app.core.discord_auth import get_verified_discord_id
 from app.core.http import get_client_ip
 from app.core.web_origins import DEV_ORIGIN
-from app.schemas.activity import Activity, Environment, Installation
+from app.schemas.activity import Activity, Environment, Installation, Launch
 from app.services import activity
 
 router = APIRouter(prefix="/api/system", tags=["System status"])
@@ -41,6 +41,21 @@ def report_origin(request: Request) -> Environment:
     return environment
 
 
+@router.post("/launch", status_code=204)
+def launch(payload: Launch, request: Request) -> None:
+    if not activity.count_launch(report_origin(request), payload):
+        raise HTTPException(429, "Launch bucket limit reached.")
+
+
+@router.post("/member-version", status_code=204)
+def report_version(payload: Launch, request: Request) -> None:
+    environment = report_origin(request)
+    uid = get_verified_discord_id(request)
+    if not uid:
+        raise HTTPException(401, "Please sign in.")
+    activity.save_member_version(environment, payload, uid)
+
+
 @router.post("/activity", status_code=204)
 def report(payload: Activity, request: Request) -> None:
     environment = report_origin(request)
@@ -59,6 +74,7 @@ def system_status(
     response: Response,
     environment: Environment,
     period: Literal["day", "week"] = "week",
+    scope: Literal["profiles", "launches"] = "profiles",
 ) -> dict:
     uid = get_verified_discord_id(request)
     if not uid:
@@ -66,7 +82,13 @@ def system_status(
     if db.reference(f"users/{uid}/role").get() != "ADMIN":
         raise HTTPException(403, "Administrator access required.")
     response.headers["Cache-Control"] = "private, no-store"
-    return {
-        **activity.overview(environment, 1 if period == "day" else 7),
-        "api": request.app.state.api_totals.snapshot(),
-    }
+    days = 1 if period == "day" else 7
+    api = request.app.state.api_totals.snapshot()
+    if scope == "launches":
+        return {
+            "launches": activity.launch_totals(environment, days),
+            "members": activity.member_versions(environment, days),
+            "api": api,
+        }
+    # Keep the previous response contract for older cached admin clients.
+    return {**activity.overview(environment, days), "api": api}
