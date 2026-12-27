@@ -38,6 +38,7 @@ class FakeRef:
             self.delete()
         else:
             self.set(value)
+        return value
 
 
 class ActivityTest(unittest.TestCase):
@@ -153,3 +154,62 @@ class ActivityTest(unittest.TestCase):
             for _ in range(30):
                 self.assertEqual(self.send().status_code, 204)
             self.assertEqual(self.send().status_code, 429)
+
+    def test_launch_no_identity_and_daily_totals(self):
+        payload = {"build": "abc123def456", "version": "1.12.0", "mobile": True, "mode": "pwa"}
+        url = "/api/system/launch"
+        for field in ("nickname", "installation", "uid", "platform", "browser", "lastSeen"):
+            r = self.client.post(url, headers=self.headers, json={**payload, field: "test"})
+            self.assertEqual(r.status_code, 422)
+        self.assertEqual(self.client.post(url, json=payload).status_code, 403)
+        now = int(time.time())
+        for headers in (self.headers, self.member):
+            self.assertEqual(self.client.post(url, headers=headers, json=payload).status_code, 204)
+        self.claims.assert_not_called()
+        self.assertEqual(
+            self.get("environment=dev&scope=launches").json()["launches"], [{**payload, "count": 2}]
+        )
+        self.assertEqual(self.get("environment=production&scope=launches").json()["launches"], [])
+        self.assertFalse(self.get().json()["members"])
+        self.assertEqual(
+            set(self.get("environment=dev&scope=launches").json()), {"api", "launches", "members"}
+        )
+        with patch("app.services.activity.time.time", return_value=now + activity.DAY):
+            self.assertEqual(
+                self.get("environment=dev&scope=launches&period=day").json()["launches"], []
+            )
+            self.client.post(url, headers=self.headers, json=payload)
+            self.assertEqual(
+                self.get("environment=dev&scope=launches").json()["launches"],
+                [{**payload, "count": 3}],
+            )
+        with patch("app.services.activity.time.time", return_value=now + 8 * activity.DAY):
+            self.assertEqual(self.get("environment=dev&scope=launches").json()["launches"], [])
+            activity.prune_inactive()
+        self.assertEqual(set(self.db), {"users/123", "users/123/role"})
+
+    def test_only_verified_members_update_their_latest_build_per_device_class(self):
+        self.db["users/123/char_name"] = "Natira"
+        url = "/api/system/member-version"
+        query = "environment=dev&scope=launches"
+        payload = {"build": "abc123def456", "version": "1.12.0", "mobile": True, "mode": "browser"}
+        self.assertEqual(self.client.post(url, headers=self.headers, json=payload).status_code, 401)
+        invalid = {**payload, "nickname": "Another"}
+        self.assertEqual(self.client.post(url, headers=self.member, json=invalid).status_code, 422)
+        for mode in ("browser", "pwa"):
+            payload["mode"] = mode
+            response = self.client.post(url, headers=self.member, json=payload)
+            self.assertEqual(response.status_code, 204)
+        self.assertEqual(self.get(query).json()["members"], [{**payload, "nickname": "Natira"}])
+        self.client.post(url, headers=self.member, json={**payload, "mobile": False})
+        self.assertEqual(len(self.get(query).json()["members"]), 2)
+        self.assertFalse(self.get(query).json()["launches"])
+        self.assertFalse(self.get("environment=production&scope=launches").json()["members"])
+        self.assertEqual(self.get(query, self.headers).status_code, 401)
+        self.db["users/123/role"] = "MEMBER"
+        self.assertEqual(self.get(query).status_code, 403)
+        self.db["users/123/role"] = "ADMIN"
+        with patch("app.services.activity.time.time", return_value=time.time() + 8 * activity.DAY):
+            self.assertFalse(self.get(query).json()["members"])
+            activity.prune_inactive()
+        self.assertFalse(any("/versions/" in path for path in self.db))

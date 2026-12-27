@@ -129,7 +129,22 @@ The same Firebase roles, data and notification workers apply. No second worker i
 
 ### System Status
 
-The stable dev and production sites send optional reports to `POST /api/system/activity`
+Since 1.12, stable dev and production clients send one POST to `/api/system/launch`
+on a visible, online page load. Only version, build, mobile flag and launch mode are
+accepted. The server increments a daily counter under `client_activity_v1/launches`
+without reading a profile or storing an installation ID. The existing origin guard and
+short-lived in-memory rate limits also apply. The ADMIN status endpoint with `scope=launches` returns
+`launches` for today or the last seven calendar days including today (UTC). Reloads
+count again. Counts are best effort and separate from legacy member reports.
+
+For signed-in accounts, `POST /api/system/member-version` verifies the Discord session
+and overwrites the latest version and mode per account and device class (mobile or desktop).
+The nickname comes from Firebase. Only the UTC day is stored for expiry. These snapshots
+are separate from launch counters and expire after seven UTC calendar days. They are
+available to ADMIN as `members` in the `scope=launches` response. Neither the account
+key nor a timestamp is returned. An older release without this reporter cannot be detected.
+
+Old cached clients can still send optional reports to `POST /api/system/activity`
 on startup and roughly every 15 minutes per active tab. Sharing is an optional browser
 setting that stays enabled until turned off or cleared. Each profile replaces its previous
 snapshot. Opting out calls `POST /api/system/activity/remove`. Both operations use the
