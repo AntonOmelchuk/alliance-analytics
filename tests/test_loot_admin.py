@@ -8,6 +8,7 @@ from uuid import uuid4
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from firebase_admin import exceptions
 
 from app.api.routers import loot as public_routes
 from app.api.routers import loot_admin as routes
@@ -21,6 +22,8 @@ class FakeDB:
     def __init__(self):
         self.data = {}
         self.role = "ADMIN"
+        self.fail_pending_cleanup = False
+        self.before_pending_cleanup = None
 
     def reference(self, path):
         def get():
@@ -41,7 +44,17 @@ class FakeDB:
                 self.data[path] = deepcopy(value)
 
         def transaction(callback):
+            if path.startswith(loot_weighted.TEST_PENDING_PATH + "/"):
+                if self.before_pending_cleanup:
+                    hook = self.before_pending_cleanup
+                    self.before_pending_cleanup = None
+                    hook()
+                if self.fail_pending_cleanup:
+                    raise exceptions.UnavailableError("Mock cleanup failure")
             value = callback(get())
+            if value is None:
+                # Firebase Admin Reference.set_if_unchanged rejects None.
+                raise ValueError("Value must not be none.")
             set_value(value)
             return deepcopy(value)
 
@@ -186,7 +199,7 @@ def test_weighted_mixed_scopes_and_idempotent_test_save_delete(setup):
             ).status_code
             == 200
         )
-    assert f"{loot_weighted.TEST_PENDING_PATH}/123" not in db.data
+    assert db.data[f"{loot_weighted.TEST_PENDING_PATH}/123"] == {"saved_id": test["id"]}
     assert client.get("/api/loot/stats").json() == {"parties": []}
     assert (
         client.post(
@@ -211,6 +224,65 @@ def test_weighted_mixed_scopes_and_idempotent_test_save_delete(setup):
     )
     assert client.get("/api/loot/admin/history", headers=headers).json()["total"] == 1
     assert client.get("/api/loot/admin/history?scope=test", headers=headers).json()["total"] == 0
+
+
+def prepare_test_draw(client, headers):
+    preview = client.get("/api/loot/weighted/preview").json()
+    response = client.post(
+        "/api/loot/admin/test/weighted/roll",
+        json={
+            "snapshot_id": preview["snapshot_id"],
+            "participants": ["Alpha", "Beta"],
+            "lots": [{"description": "Ring"}],
+        },
+        headers=headers,
+    )
+    assert response.status_code == 200
+    return response.json()
+
+
+def test_committed_save_succeeds_even_if_pending_cleanup_fails(setup):
+    client, db, headers = setup
+    draw = prepare_test_draw(client, headers)
+    path = f"{loot.TEST_DRAW_PATH}/{draw['id']}"
+    pending_path = f"{loot_weighted.TEST_PENDING_PATH}/123"
+    save = "/api/loot/admin/test/weighted/save"
+    db.fail_pending_cleanup = True
+    response = client.post(save, json={"id": draw["id"]}, headers=headers)
+    assert response.status_code == 200
+    assert response.json()["id"] == draw["id"]
+    original = deepcopy(db.data[path])
+    assert db.data[pending_path]["id"] == draw["id"]
+
+    db.fail_pending_cleanup = False
+    assert client.post(save, json={"id": draw["id"]}, headers=headers).status_code == 200
+    assert db.data[path] == original
+    assert db.data[pending_path] == {"saved_id": draw["id"]}
+    assert client.get("/api/loot/admin/history?scope=test", headers=headers).json()["total"] == 1
+    assert client.get("/api/loot/stats").json() == {"parties": []}
+
+
+@pytest.mark.parametrize("replace_pending", [True, False])
+def test_pending_cleanup_handles_newer_or_missing_draft(setup, replace_pending):
+    client, db, headers = setup
+    draw = prepare_test_draw(client, headers)
+    pending_path = f"{loot_weighted.TEST_PENDING_PATH}/123"
+    newer = {**deepcopy(db.data[pending_path]), "id": str(uuid4())}
+
+    def change_pending():
+        if replace_pending:
+            db.data[pending_path] = newer
+        else:
+            db.data.pop(pending_path)
+
+    db.before_pending_cleanup = change_pending
+    save = "/api/loot/admin/test/weighted/save"
+    assert client.post(save, json={"id": draw["id"]}, headers=headers).status_code == 200
+    expected = newer if replace_pending else {"saved_id": draw["id"]}
+    assert db.data[pending_path] == expected
+    assert client.post(save, json={"id": draw["id"]}, headers=headers).status_code == 200
+    assert db.data[pending_path] == expected
+    assert client.get("/api/loot/admin/history?scope=test", headers=headers).json()["total"] == 1
 
 
 def test_official_void_keeps_record_audit_and_recalculates_stats_filters_pagination(setup):

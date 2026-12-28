@@ -1,8 +1,9 @@
 import hashlib
+import logging
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
-from firebase_admin import db
+from firebase_admin import db, exceptions
 
 from app.schemas.loot import LootDraw, LootLot, WeightedRollRequest, WeightedSelection
 from app.schemas.loot_weighted import RoundChance, WeeklyParty, WeightedPreview, WeightedSnapshot
@@ -10,6 +11,7 @@ from app.services import loot, loot_policy, weekly_loot_points
 
 PENDING_PATH = "loot_history/v1/pending"
 TEST_PENDING_PATH = "loot_history/v1/test_pending"
+logger = logging.getLogger(__name__)
 
 
 class PreviewChanged(Exception):
@@ -121,8 +123,17 @@ def save_prepared(id: UUID, uid: str, *, test: bool = False) -> None:
 
     draw_path = loot.TEST_DRAW_PATH if test else loot.DRAW_PATH
     db.reference(f"{draw_path}/{id}").transaction(create_once)
-    if test:
-        # Clear only the saved test draft, never a newer draw or an official draft.
-        pending_ref.transaction(
-            lambda current: None if current and current.get("id") == str(id) else current
-        )
+    if test and pending and pending.get("id") == str(id):
+        # Firebase's conditional set rejects None. Replace the consumed payload
+        # with a small marker, without overwriting a concurrent newer draft.
+        def clear_saved(current):
+            if current is None or current.get("id") == str(id):
+                return {"saved_id": str(id)}
+            return current
+
+        try:
+            pending_ref.transaction(clear_saved)
+        except exceptions.FirebaseError:
+            # History is already committed. A temporary cleanup failure must
+            # not report a failed save; a retry/new roll can clear the draft.
+            logger.warning("Saved test loot draw; pending cleanup failed", exc_info=True)
