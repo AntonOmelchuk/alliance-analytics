@@ -10,6 +10,10 @@ from app.services import dashboard, data_processor, loot_policy
 from app.services.attendance_dates import event_dates
 from app.services.players import get_roster
 
+# Temporary AllyActivities -> Ally Panorama spelling fixes. Remove when the
+# spreadsheet names agree (keep roster identities and historical draw names intact).
+TEMPORARY_CP_ALIASES = {"arian": "aryan", "miki": "mikimik"}
+
 
 class WeeklyPointsUnavailable(Exception):
     pass
@@ -29,7 +33,13 @@ def raw_points(value: object) -> Decimal:
 
 
 def summarize_week(
-    frame: pd.DataFrame, active_names: set[str], start: str, end: str, today: date
+    frame: pd.DataFrame,
+    active_names: set[str],
+    start: str,
+    end: str,
+    today: date,
+    *,
+    excluded_names: set[str] | None = None,
 ) -> tuple[dict[str, Decimal], Decimal, int]:
     """Half-open UTC date range; reference is the highest weekly CP total."""
     if frame.shape[0] < 5 or frame.shape[1] <= data_processor.FIRST_CP_COLUMN:
@@ -38,13 +48,32 @@ def summarize_week(
     if headers[:3] != ["total players", "ally action", "date"]:
         raise WeeklyPointsUnavailable("Unexpected AllyActivities headers")
 
+    cp_headers = {
+        index: str(raw).strip().lower()
+        for index, raw in enumerate(frame.iloc[3, data_processor.FIRST_CP_COLUMN :], start=5)
+    }
     columns: dict[str, int] = {}
-    for index, raw in enumerate(frame.iloc[3, data_processor.FIRST_CP_COLUMN :], start=5):
-        name = str(raw).strip().lower()
+    for index, name in cp_headers.items():
         if name in active_names:
             if name in columns:
                 raise WeeklyPointsUnavailable("Duplicate CP columns")
             columns[name] = index
+
+    # Always prefer exact roster matches; never count both spellings or bypass exclusions.
+    exact_names = set(columns)
+    for index, name in cp_headers.items():
+        target = TEMPORARY_CP_ALIASES.get(name)
+        if (
+            target is None
+            or name in active_names
+            or name in (excluded_names or ())
+            or target not in active_names
+            or target in exact_names
+        ):
+            continue
+        if target in columns:
+            raise WeeklyPointsUnavailable("Duplicate CP columns")
+        columns[target] = index
     if not columns:
         raise WeeklyPointsUnavailable("No matching active CP columns")
 
@@ -98,7 +127,12 @@ def weekly_points(now: datetime | None = None, *, refresh: bool = False):
         active = {party.name.lower(): party.name for party in roster if party.status == "active"}
         names = set(active) - exclusions
         points, reference, events = summarize_week(
-            frame, names, start.date().isoformat(), end.date().isoformat(), now.date()
+            frame,
+            names,
+            start.date().isoformat(),
+            end.date().isoformat(),
+            now.date(),
+            excluded_names=exclusions,
         )
     except dashboard.SnapshotUnavailable as exc:
         raise WeeklyPointsUnavailable("Weekly source unavailable") from exc
