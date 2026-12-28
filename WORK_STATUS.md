@@ -2,6 +2,7 @@
 
 ## Latest handoff — 2026-12-28: loot history
 
+- Open PR [#33](https://github.com/AntonOmelchuk/alliance-analytics/pull/33) (implementation commit 427e4c5a); companion [#205](https://github.com/AntonOmelchuk/boss-schedule/pull/205) (48f73c07). Both target dev, neither merged.
 - Branch `feat/loot-history` off dev e41ee313. Adds private immutable draw snapshots and public CP aggregate stats. Auth verifies current role; no existing random/DKP logic changed.
 - Frontend companion `feat/loot-history` off dev 6301b0cd. Deploy compatible backend first, after verifying effective RTDB rules deny direct client access to loot_history. No production Firebase operations or deployment performed.
 - Validation: 46 backend tests (4 subtests), Ruff scoped checks. Mocked Firebase, no credential setup or network data access. Actual RTDB rules and runtime not verified.
