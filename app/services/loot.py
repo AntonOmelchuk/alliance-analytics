@@ -13,7 +13,7 @@ class DrawConflict(Exception):
 
 def save_draw(draw: LootDraw, uid: str, official_names: set[str] | None) -> None:
     """Store the immutable draw once; retries and simultaneous submits cannot double-count."""
-    payload = draw.model_dump(mode="json")
+    payload = draw.model_dump(mode="json", exclude_none=True)
     value = {
         "draw": payload,
         "saved_at": datetime.now(UTC).isoformat(),
@@ -22,7 +22,10 @@ def save_draw(draw: LootDraw, uid: str, official_names: set[str] | None) -> None
 
     def create_once(current):
         if current is not None:
-            if LootDraw.model_validate(current["draw"]).model_dump(mode="json") != payload:
+            if (
+                LootDraw.model_validate(current["draw"]).model_dump(mode="json", exclude_none=True)
+                != payload
+            ):
                 raise DrawConflict()
             return current
         if official_names is None:

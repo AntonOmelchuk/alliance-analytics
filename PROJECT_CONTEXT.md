@@ -49,12 +49,24 @@ Python >=3.11, FastAPI/Uvicorn, Gunicorn, Pydantic, Pandas/NumPy, Firebase Admin
 - /api/ping health (GET/HEAD). Stable dev and production share API; exact dev origin selects Discord callback; do not widen allowed origins. SCHEDULE_DISCORD_BOT_TOKEN matches bot token and is server-only; verify Discord membership and channel write permissions before posting.
 - Legacy optional System Status on dev: POST /api/system/activity and /activity/remove (under /api/system), admin-only GET /api/system/status, private client_activity_v1, seven-day retention, separate in-memory per-worker API response and 5xx counters. Proposed replacement #31 is unmerged; details in WORK_STATUS.
 
-## Loot history contract (proposed)
+## Loot history contract (merged into dev)
 
 The frontend snapshots official active CP participants and winners for each classic desktop draw.
 `POST /api/loot/draws` verifies Discord identity and current role, checks roster/lot eligibility,
 and creates an immutable record in `loot_history/v1/draws/{uuid}` via a transaction.
 `GET /api/loot/stats` exposes aggregate played/won counts only (one participation and at most one win
 per CP per recorded distribution). Direct RTDB client access must remain denied; confirm effective
-rules before deployment. The mobile shuffle is not an official draw. No weighted random or week
-eligibility changes yet; Tuesday 19:30 UTC is the proposed fixed week boundary.
+rules before deployment. The mobile shuffle is not an official draw. Classic history preserves the prior eligibility rules.
+
+## Weighted loot distribution
+
+Owner confirmed 60% raw weekly DKP proportion / 40% equal base chance. The default
+minimum is 25% of the highest weekly total of an active, non-excluded CP with a sheet column,
+not per-event maxima and not just selected CPs. ADMIN/CO_ADMIN can edit an integer 0–100%
+threshold. The completed-week UTC calendar range is Tuesday 00:00 inclusive to next Tuesday
+00:00 exclusive; use AllyActivities dates, not Window Open or current balance. Use strict
+source validation and existing cache patterns. GET/PUT /api/loot/policy; GET
+/api/loot/weighted/preview; POST /api/loot/weighted/roll, /queue, /save. Stale snapshots cause
+409 and unavailable points cause 503. Roll and save are separate: private per-user pending
+server result, idempotent official history, guest/mobile queue without writes; Classic remains
+separate. Effective RTDB access must deny clients under loot_history, including inherited grants.

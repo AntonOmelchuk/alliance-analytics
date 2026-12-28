@@ -177,5 +177,14 @@ recorded by the counters. Preflights, pings and system endpoints are excluded.
   RTDB rules deny all direct client reads/writes of `loot_history` (including inherited root grants).
   Do not grant public access to this path; aggregate reads are mediated by the API.
   The stored record includes server save time and authenticated author ID for accountability.
-- Mobile shuffle/custom CPs never produce official history. No DKP algorithm or eligibility changes.
-  Weekly DKP weighted logic and Tuesday 19:30 UTC boundary remain a separate proposal.
+- Mobile shuffle/custom CPs never produce official history. Classic saves do not change DKP balances or eligibility.
+  Weighted draws are recorded through the separate verified endpoint below.
+
+### Weighted loot distribution
+
+- `GET /api/loot/policy`: public shared minimum. `PUT /api/loot/policy`: verified ADMIN/CO_ADMIN (legacy CO-ADMIN supported), integer 0–100, default 25%.
+- Read the configured `TIME_SERIES_CSV_URL` AllyActivities CSV. Sum raw CP cells for events with dates in the last completed Tuesday 00:00 UTC to Tuesday 00:00 UTC (end excluded). Ignore lifetime balance, server Window Open times and bonus formulas. Active non-excluded CPs with sheet columns establish the reference: maximum of their weekly totals, independent of selection.
+- `GET /api/loot/weighted/preview` returns raw totals, reference, minimum, eligibility and a snapshot ID. Optional `refresh=true` requests a fresh source. Unavailable, stale, missing or all-zero source fails closed; an absent CP column is not eligible.
+- `POST /api/loot/weighted/roll` and `/queue` validate snapshot ID and selected eligible CPs. Exact rational weights are 60% proportional to points and 40% uniform; winners leave the pool until all have won. Changed snapshots return 409. Queue does not save history.
+- Verified history roles can roll an official desktop draft at private `loot_history/v1/pending/{uid}`. A subsequent roll replaces their previous unsaved draft. `POST /api/loot/weighted/save` accepts only the draw ID and records the server-generated result once. Guests can roll without draft writes. Classic history remains supported; clients cannot submit a weighted result through the classic save endpoint.
+- Before deployment, verify effective RTDB rules deny direct access to all of `loot_history` (draws, pending, policy; including ancestor grants). Firebase Admin SDK writes only. Tests use mocks; actual data and runtime require integration verification. Deploy backend before frontend #206.

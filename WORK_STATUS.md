@@ -1,6 +1,14 @@
 # Respawn — Backend work status
 
-## Latest handoff — 2026-12-28: loot history
+## Current handoff — 2026-12-28: weighted loot
+
+- [PR #34](https://github.com/AntonOmelchuk/alliance-analytics/pull/34), branch `feat/loot-weighted-policy`, integrates history [#33](https://github.com/AntonOmelchuk/alliance-analytics/pull/33) already merged into dev `e10d733f`. Companion [frontend #206](https://github.com/AntonOmelchuk/boss-schedule/pull/206). Both weighted PRs are drafts pending integration review.
+- Confirmed policy: raw weekly CP points, highest active CP total as threshold reference (default 25%, editable 0–100%), fixed 60/40 and Tuesday 00:00 UTC to Tuesday 00:00 UTC exclusive. Preview, exact weighted roll/queue, per-author pending result, ID-only idempotent save and legacy classic history are implemented. No live data writes.
+- Validation: 54 backend tests, 4 subtests, scoped Ruff; mocked Firebase/sheet data, including week boundary, threshold, stale snapshots, authorization and history. Existing unrelated full Ruff issues remain.
+- Next: verify effective RTDB rules against inherited permissions; compare preview totals to actual AllyActivities read-only, confirm Render branch/config and deploy compatible backend first when authorized, check /api/ping and preview. Verify writes only against isolated data, validate frontend and alliance policy before release. No bot change required.
+
+
+## Previous handoff — 2026-12-28: loot history (merged into dev)
 
 - Open PR [#33](https://github.com/AntonOmelchuk/alliance-analytics/pull/33) (implementation commit 427e4c5a); companion [#205](https://github.com/AntonOmelchuk/boss-schedule/pull/205) (48f73c07). Both target dev, neither merged.
 - Branch `feat/loot-history` off dev e41ee313. Adds private immutable draw snapshots and public CP aggregate stats. Auth verifies current role; no existing random/DKP logic changed.

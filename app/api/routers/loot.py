@@ -35,6 +35,9 @@ def save_draw(payload: LootDraw, request: Request) -> LootSaveResult:
     if not isinstance(role, str) or role not in SAVE_ROLES:
         raise HTTPException(403, "Loot history access required.")
 
+    if payload.mode != "classic":
+        raise HTTPException(422, "Use the server-issued weighted draw save endpoint.")
+
     roster = get_roster()
     active = {party.name.lower() for party in roster if party.status == "active"}
     try:
