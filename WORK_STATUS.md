@@ -3,7 +3,7 @@
 ## Current handoff — 2026-12-28: test weighted save false 500
 
 - Backend #36 merged into dev at `e7ebc30402926e7b253f9f0e295d41608dac7ffe`. Owner reported saved history visible in Admin while the randomizer showed a 500. Render logs contain `ValueError: Value must not be none.`; Firebase Admin SDK rejects a None transaction result. Reproduced with SDK-compatible fake before fixing.
-- Branch `fix/test-loot-save-response`: after committing a test weighted draw, replace its pending payload with a small saved-ID marker, preserving newer drafts. A Firebase cleanup exception after commit is logged without changing the successful save response. Retries remain idempotent; official history and existing policy are unchanged.
+- [PR #37](https://github.com/AntonOmelchuk/alliance-analytics/pull/37), implementation commit `45aeb01a050815b25c9d377060423ae1b82e5f73`; branch `fix/test-loot-save-response`: after committing a test weighted draw, replace its pending payload with a small saved-ID marker, preserving newer drafts. A Firebase cleanup exception after commit is logged without changing the successful save response. Retries remain idempotent; official history and existing policy are unchanged.
 - Validation: 66 pytest tests plus four subtests, changed-file Ruff, mocked Firebase, including temporary cleanup failure, absent/newer pending draft and repeated saves. No live writes or rule changes.
 - Next: merge/deploy backend fix, retry saving the same existing test draw (if still displayed) or complete a new test and verify the Saved indicator and a single history entry. No frontend or bot changes are required. Live integration not verified.
 
