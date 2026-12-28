@@ -96,8 +96,8 @@ def test_weighted_routes_preview_roll_save_idempotence_and_permissions():
         date(2026, 12, 22),
         date(2026, 12, 29),
         {"alpha": "Alpha", "beta": "Beta", "gamma": "Gamma", "missing": "Missing"},
-        {"alpha": Decimal(100), "beta": Decimal(25), "gamma": Decimal(24)},
-        Decimal(100),
+        {"alpha": Decimal(149), "beta": Decimal(37), "gamma": Decimal("36.99")},
+        Decimal(149),
         8,
     )
     with (
@@ -109,7 +109,7 @@ def test_weighted_routes_preview_roll_save_idempotence_and_permissions():
         ) as rules,
     ):
         preview = client.get("/api/loot/weighted/preview").json()
-        assert preview["minimum_points"] == "25"
+        assert preview["minimum_points"] == "37"
         assert [row["name"] for row in preview["parties"] if row["eligible"]] == ["Alpha", "Beta"]
         assert preview["parties"][-1]["points"] is None
         request = {
@@ -139,7 +139,8 @@ def test_weighted_routes_preview_roll_save_idempotence_and_permissions():
             == 409
         )
         official = client.post("/api/loot/weighted/roll", json=request, headers=headers).json()
-        assert official["weighted"]["parties"][0]["points"] == "25"
+        assert official["weighted"]["parties"][0]["points"] == "37"
+        assert official["weighted"]["minimum_points"] == "37"
         assert official["weighted"]["rounds"][0][0]["chance"] == 1
         assert client.get("/api/loot/stats").json() == {"parties": []}
         assert client.post("/api/loot/draws", json=official, headers=headers).status_code == 422
