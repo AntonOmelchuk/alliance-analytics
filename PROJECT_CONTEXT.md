@@ -63,7 +63,7 @@ rules before deployment. The mobile shuffle is not an official draw. Classic his
 Owner confirmed 60% raw weekly DKP proportion / 40% equal base chance. The default
 minimum is 25% of the highest weekly total of an active, non-excluded CP with a sheet column,
 not per-event maxima and not just selected CPs. ADMIN/CO_ADMIN can edit an integer 0–100%
-threshold. The completed-week UTC calendar range is Tuesday 00:00 inclusive to next Tuesday
+threshold. The actual minimum is rounded to the nearest whole point, half up, and inclusive. The completed-week UTC calendar range is Tuesday 00:00 inclusive to next Tuesday
 00:00 exclusive; use AllyActivities dates, not Window Open or current balance. Use strict
 source validation and existing cache patterns. GET/PUT /api/loot/policy; GET
 /api/loot/weighted/preview; POST /api/loot/weighted/roll, /queue, /save. Stale snapshots cause

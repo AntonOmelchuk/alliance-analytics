@@ -31,6 +31,20 @@ def test_threshold_against_maximum_available_dkp():
         policy.eligible_parties(points, Decimal(0), 25)
 
 
+@pytest.mark.parametrize(
+    ("reference", "percent", "expected"),
+    [("149", 25, "37"), ("150", 25, "38"), ("151", 25, "38"), ("149.5", 0, "0")],
+)
+def test_minimum_points_round_half_up(reference, percent, expected):
+    assert policy.minimum_points(Decimal(reference), percent) == Decimal(expected)
+
+
+def test_rounded_minimum_is_inclusive_and_keeps_fractional_cp_points():
+    points = {"Leader": Decimal(149), "At minimum": Decimal(37), "Below": Decimal("36.99")}
+    assert list(policy.eligible_parties(points, Decimal(149), 25)) == ["Leader", "At minimum"]
+    assert policy.eligible_parties({"A": Decimal("37.5")}, Decimal(150), 25) == {}
+
+
 def test_exact_60_40_probabilities():
     points = {
         name: Decimal(value) for name, value in zip("ABCDE", (100, 80, 60, 40, 20), strict=True)

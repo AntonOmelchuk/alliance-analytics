@@ -30,7 +30,7 @@ def preview(*, refresh: bool = False) -> WeightedPreview:
         week_end=end,
         events=events,
         reference_points=reference,
-        minimum_points=reference * policy.minimum_percent / 100,
+        minimum_points=loot_policy.minimum_points(reference, policy.minimum_percent),
         policy=policy,
         parties=[
             WeeklyParty(name=name, points=points.get(key), eligible=key in eligible)

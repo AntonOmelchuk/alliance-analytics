@@ -3,7 +3,7 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
 from math import lcm
 from secrets import randbelow
@@ -40,19 +40,23 @@ def completed_week(now: datetime) -> tuple[datetime, datetime]:
     return end - timedelta(days=7), end
 
 
-def eligible_parties(
-    points: Mapping[str, Decimal], possible: Decimal, minimum_percent: int
-) -> dict[str, Decimal]:
-    """Use the highest total earned by one active CP in the completed week."""
+def minimum_points(possible: Decimal, minimum_percent: int) -> Decimal:
+    """Round the leader-based minimum to a whole point, with halves rounded up."""
     if not possible.is_finite() or possible <= 0:
         raise ValueError("Valid maximum available DKP required")
     if not 0 <= minimum_percent <= 100:
         raise ValueError("Invalid threshold")
+    return (possible * minimum_percent / 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+
+
+def eligible_parties(
+    points: Mapping[str, Decimal], possible: Decimal, minimum_percent: int
+) -> dict[str, Decimal]:
+    """Use the rounded minimum derived from the highest active CP weekly total."""
+    minimum = minimum_points(possible, minimum_percent)
     if any(not value.is_finite() or value < 0 for value in points.values()):
         raise ValueError("Invalid weekly DKP")
-    return {
-        name: value for name, value in points.items() if value * 100 >= possible * minimum_percent
-    }
+    return {name: value for name, value in points.items() if value >= minimum}
 
 
 def weighted_probabilities(points: Mapping[str, Decimal]) -> dict[str, Fraction]:
