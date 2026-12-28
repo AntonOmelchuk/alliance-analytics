@@ -70,3 +70,27 @@ source validation and existing cache patterns. GET/PUT /api/loot/policy; GET
 409 and unavailable points cause 503. Roll and save are separate: private per-user pending
 server result, idempotent official history, guest/mobile queue without writes; Classic remains
 separate. Effective RTDB access must deny clients under loot_history, including inherited grants.
+
+## Loot administration and isolated Test Mode
+
+ADMIN/CO_ADMIN (including legacy CO-ADMIN on the API) can open the Loot Distribution
+Settings, Analytics and History views. Server-side authorization applies to all
+admin routes. History and participation/win analytics filter by official/test scope,
+UTC save date (inclusive), CP and Classic/Weighted mode. A draw detail retains
+participants, lots, winners and the weighted snapshot with per-lot probabilities
+when available. Analytics count one participation and at most one win per draw;
+voided official draws and removed test draws never count.
+
+Test Mode is enabled by default on the shared dev frontend only for administrators,
+off elsewhere, and captured when a draw starts. Test draws and weighted drafts use
+separate private RTDB paths `loot_history/v1/test_draws` and `loot_history/v1/test_pending`;
+they cannot enter official aggregates. Test removal replaces the results with a
+tombstone to prevent replay. Official history is retained: administrators may void
+an incorrect draw with a required reason, actor and UTC timestamp. This is not a
+hard delete and there is no restore action. Both Classic and Weighted retain their
+existing selection logic, minimum and weekly DKP rules.
+
+Before deployment verify effective RTDB rules deny client reads/writes throughout
+`loot_history`, including inherited grants. Shared dev and production use the same
+API/data, so test mode is not a separate Firebase project. Deploy backend first;
+do not test official mutations against live data.
