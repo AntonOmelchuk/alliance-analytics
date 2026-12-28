@@ -15,6 +15,7 @@ from app.api.routers import (
     ig_analytics,
     iron_gates,
     loot,
+    loot_admin,
     loot_policy,
     loot_weighted,
     ocr,
@@ -82,6 +83,7 @@ app.add_middleware(
 app.include_router(health.router)
 app.include_router(activity.router)
 app.include_router(loot.router)
+app.include_router(loot_admin.router)
 app.include_router(analytics.router)
 app.include_router(push.router)
 app.include_router(auth.router)

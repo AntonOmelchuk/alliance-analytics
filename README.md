@@ -188,3 +188,27 @@ recorded by the counters. Preflights, pings and system endpoints are excluded.
 - `POST /api/loot/weighted/roll` and `/queue` validate snapshot ID and selected eligible CPs. Exact rational weights are 60% proportional to points and 40% uniform; winners leave the pool until all have won. Changed snapshots return 409. Queue does not save history.
 - Verified history roles can roll an official desktop draft at private `loot_history/v1/pending/{uid}`. A subsequent roll replaces their previous unsaved draft. `POST /api/loot/weighted/save` accepts only the draw ID and records the server-generated result once. Guests can roll without draft writes. Classic history remains supported; clients cannot submit a weighted result through the classic save endpoint.
 - Before deployment, verify effective RTDB rules deny direct access to all of `loot_history` (draws, pending, policy; including ancestor grants). Firebase Admin SDK writes only. Tests use mocks; actual data and runtime require integration verification. Deploy backend before frontend #206.
+
+## Loot administration and isolated Test Mode
+
+ADMIN/CO_ADMIN (including legacy CO-ADMIN on the API) can open the Loot Distribution
+Settings, Analytics and History views. Server-side authorization applies to all
+admin routes. History and participation/win analytics filter by official/test scope,
+UTC save date (inclusive), CP and Classic/Weighted mode. A draw detail retains
+participants, lots, winners and the weighted snapshot with per-lot probabilities
+when available. Analytics count one participation and at most one win per draw;
+voided official draws and removed test draws never count.
+
+Test Mode is enabled by default on the shared dev frontend only for administrators,
+off elsewhere, and captured when a draw starts. Test draws and weighted drafts use
+separate private RTDB paths `loot_history/v1/test_draws` and `loot_history/v1/test_pending`;
+they cannot enter official aggregates. Test removal replaces the results with a
+tombstone to prevent replay. Official history is retained: administrators may void
+an incorrect draw with a required reason, actor and UTC timestamp. This is not a
+hard delete and there is no restore action. Both Classic and Weighted retain their
+existing selection logic, minimum and weekly DKP rules.
+
+Before deployment verify effective RTDB rules deny client reads/writes throughout
+`loot_history`, including inherited grants. Shared dev and production use the same
+API/data, so test mode is not a separate Firebase project. Deploy backend first;
+do not test official mutations against live data.

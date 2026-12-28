@@ -9,6 +9,7 @@ from app.schemas.loot_weighted import RoundChance, WeeklyParty, WeightedPreview,
 from app.services import loot, loot_policy, weekly_loot_points
 
 PENDING_PATH = "loot_history/v1/pending"
+TEST_PENDING_PATH = "loot_history/v1/test_pending"
 
 
 class PreviewChanged(Exception):
@@ -60,7 +61,7 @@ def queue(request: WeightedSelection) -> list[str]:
     return [round_.winner for round_ in loot_policy.weighted_rounds(points, len(points))]
 
 
-def roll(request: WeightedRollRequest, uid: str | None) -> LootDraw:
+def roll(request: WeightedRollRequest, uid: str | None, *, test: bool = False) -> LootDraw:
     current, parties, points = selected_points(request)
     rounds = loot_policy.weighted_rounds(points, len(request.lots))
     draw = LootDraw(
@@ -90,15 +91,20 @@ def roll(request: WeightedRollRequest, uid: str | None) -> LootDraw:
     # An authorized roll replaces the user's previous unsaved draft. No history
     # counters change until Save results; guests never write drafts.
     if uid is not None:
-        db.reference(f"{PENDING_PATH}/{uid}").set(draw.model_dump(mode="json", exclude_none=True))
+        path = TEST_PENDING_PATH if test else PENDING_PATH
+        db.reference(f"{path}/{uid}").set(draw.model_dump(mode="json", exclude_none=True))
     return draw
 
 
-def save_prepared(id: UUID, uid: str) -> None:
-    pending = db.reference(f"{PENDING_PATH}/{uid}").get()
+def save_prepared(id: UUID, uid: str, *, test: bool = False) -> None:
+    pending_path = TEST_PENDING_PATH if test else PENDING_PATH
+    pending_ref = db.reference(f"{pending_path}/{uid}")
+    pending = pending_ref.get()
 
     def create_once(current):
         if current is not None:
+            if current.get("deleted"):
+                raise loot.DrawConflict()
             if current.get("saved_by") == uid and current.get("draw", {}).get("mode") == "weighted":
                 return current
             raise loot.DrawConflict()
@@ -113,4 +119,10 @@ def save_prepared(id: UUID, uid: str) -> None:
             "saved_by": uid,
         }
 
-    db.reference(f"{loot.DRAW_PATH}/{id}").transaction(create_once)
+    draw_path = loot.TEST_DRAW_PATH if test else loot.DRAW_PATH
+    db.reference(f"{draw_path}/{id}").transaction(create_once)
+    if test:
+        # Clear only the saved test draft, never a newer draw or an official draft.
+        pending_ref.transaction(
+            lambda current: None if current and current.get("id") == str(id) else current
+        )
