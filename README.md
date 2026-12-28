@@ -164,3 +164,18 @@ responses and number of 5xx errors. These shared service totals span both sites
 and are independent of the selected activity window. Each API process keeps its
 own counters in memory until restart. No per-request details or identifiers are
 recorded by the counters. Preflights, pings and system endpoints are excluded.
+
+### Official loot history
+
+- `GET /api/loot/stats` is public and returns only aggregate CP names, played and won.
+- `POST /api/loot/draws` requires a verified Discord Firebase token and current role:
+  ADMIN, CO_ADMIN (including legacy CO-ADMIN), ASSISTANT, ALLY_HEAD, ALLY_GENERAL, RAID_CALLER or CP_LEADER.
+- A new UUIDv4 records a classic distribution once, with active roster names and the per-lot winner/items.
+  Repeat submissions of the same payload are idempotent; conflicting payloads return 409.
+  Each CP gets one participation and at most one win per saved draw, irrespective of lot count.
+- Admin SDK writes `loot_history/v1/draws/{id}`. Before deployment, verify that the effective
+  RTDB rules deny all direct client reads/writes of `loot_history` (including inherited root grants).
+  Do not grant public access to this path; aggregate reads are mediated by the API.
+  The stored record includes server save time and authenticated author ID for accountability.
+- Mobile shuffle/custom CPs never produce official history. No DKP algorithm or eligibility changes.
+  Weekly DKP weighted logic and Tuesday 19:30 UTC boundary remain a separate proposal.

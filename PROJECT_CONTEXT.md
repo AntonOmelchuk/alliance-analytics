@@ -48,3 +48,13 @@ Python >=3.11, FastAPI/Uvicorn, Gunicorn, Pydantic, Pandas/NumPy, Firebase Admin
 - Epic inventory: first five columns farm date, item, shared flag, recipient, share date; normalize dates and avoid adjacent stock summary double counting. Frontend distribution-date calculations depend on source chronology.
 - /api/ping health (GET/HEAD). Stable dev and production share API; exact dev origin selects Discord callback; do not widen allowed origins. SCHEDULE_DISCORD_BOT_TOKEN matches bot token and is server-only; verify Discord membership and channel write permissions before posting.
 - Legacy optional System Status on dev: POST /api/system/activity and /activity/remove (under /api/system), admin-only GET /api/system/status, private client_activity_v1, seven-day retention, separate in-memory per-worker API response and 5xx counters. Proposed replacement #31 is unmerged; details in WORK_STATUS.
+
+## Loot history contract (proposed)
+
+The frontend snapshots official active CP participants and winners for each classic desktop draw.
+`POST /api/loot/draws` verifies Discord identity and current role, checks roster/lot eligibility,
+and creates an immutable record in `loot_history/v1/draws/{uuid}` via a transaction.
+`GET /api/loot/stats` exposes aggregate played/won counts only (one participation and at most one win
+per CP per recorded distribution). Direct RTDB client access must remain denied; confirm effective
+rules before deployment. The mobile shuffle is not an official draw. No weighted random or week
+eligibility changes yet; Tuesday 19:30 UTC is the proposed fixed week boundary.
