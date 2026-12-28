@@ -2,11 +2,11 @@
 
 ## Current handoff — 2026-12-28: loot administration
 
-- Branch `feat/loot-administration` targets dev base `c76fcec737d263f3cb4d4009529444beb0c3b40e`; backend #35 and frontend #207 are merged in dev. Runtime deployment is not verified.
+- [PR #36](https://github.com/AntonOmelchuk/alliance-analytics/pull/36) opened against dev; implementation commit `568304de09061bcf5ebaec3cf5fa89fd887e3665`. Branch `feat/loot-administration` targets dev base `c76fcec737d263f3cb4d4009529444beb0c3b40e`; backend #35 and frontend #207 are merged in dev. Runtime deployment is not verified.
 - Private admin API, isolated Classic and Weighted test saves and audit-preserving official void.
 - Admin filters by date, CP, type and official/test scope; separate analytics/history, test data removal, void with audit. No changes to 60/40 weights, minimum or DKP balances, no bot changes.
 - Validation: 63 pytest tests plus four subtests, scoped Ruff; mocked auth, roster, Firebase, test isolation, delete/replay, weighted draft scope, void, filter and pagination. No live Firebase/Sheets writes or rule changes.
-- Companion branch: [feat/loot-administration](https://github.com/AntonOmelchuk/boss-schedule/tree/feat/loot-administration).
+- Companion frontend: [PR #208](https://github.com/AntonOmelchuk/boss-schedule/pull/208), implementation commit 3a6125e5.
 - Next: review companion PRs, verify effective private RTDB rules including test paths and inherited grants, deploy compatible backend first. Smoke test in shared dev with Test Mode on, then remove saved test draws. Do not test official mutations in shared dev.
 
 ## Previous handoff — 2026-12-28: integer loot minimum
