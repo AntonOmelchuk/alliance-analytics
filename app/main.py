@@ -14,6 +14,7 @@ from app.api.routers import (
     health,
     ig_analytics,
     iron_gates,
+    loot_policy,
     ocr,
     players,
     proof,
@@ -88,3 +89,4 @@ app.include_router(iron_gates.router)
 app.include_router(ig_analytics.router)
 app.include_router(gvg_setup.router)
 app.include_router(schedule_discord.router)
+app.include_router(loot_policy.router)

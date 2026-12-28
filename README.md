@@ -164,3 +164,20 @@ responses and number of 5xx errors. These shared service totals span both sites
 and are independent of the selected activity window. Each API process keeps its
 own counters in memory until restart. No per-request details or identifiers are
 recorded by the counters. Preflights, pings and system endpoints are excluded.
+
+### Loot policy (draft, not enabled in the randomizer)
+
+`GET /api/loot/policy` exposes only the current policy. `PUT /api/loot/policy` updates the integer
+minimum DKP percentage (0–100, default 25) through a verified Discord token and ADMIN/CO_ADMIN role
+(legacy CO-ADMIN supported). The ratio is fixed at 60% proportional weekly DKP / 40% uniform.
+The Admin SDK persists the minimum under `loot_history/v1/policy`; verify effective RTDB rules deny
+direct client writes, including inherited grants, before deployment.
+The pure engine calculates exact rational probabilities and removes winners from the round pool,
+resetting only after all eligible CPs have won. A threshold of 0% removes the eligibility minimum;
+without a positive total, eligible parties have equal chances.
+
+**Not ready for release:** current AllyActivities history contains attendance counts and date labels,
+not confirmed earned DKP per event, bonuses, maximum earnable DKP or UTC timestamps. Do not substitute
+attendance or current DKP balance. Await the owner's actual formula and timestamp/date-boundary rule
+before connecting a data provider, enabling weighted draws or recording weighted history. Proposed
+window is the last completed Tuesday 19:30 UTC to Tuesday 19:30 UTC, end-exclusive.

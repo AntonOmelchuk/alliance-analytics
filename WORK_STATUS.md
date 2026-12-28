@@ -1,5 +1,12 @@
 # Respawn — Backend work status
 
+## Draft handoff — 2026-12-28: weighted loot policy
+
+- Frontend history #205 merged to dev 5bace0e3; backend history #33 is open, unchanged by this draft.
+- Independent branch `feat/loot-weighted-policy` from dev e41ee313: authenticated mutable 0–100% threshold (default 25), fixed 60/40, exact probability and no-repeat round engine, candidate Tuesday 19:30 UTC week calculation.
+- Blockers: confirm actual DKP formula/bonuses and maximum available DKP, and how to assign Tuesday events without timestamps. No weighted selection endpoint, source adapter or weighted official history enabled yet. Keep draft until confirmed.
+- Validation: 49 backend tests (4 subtests) on policy-only dev snapshot; scoped Ruff passed. No Firebase live access or deployment. Confirm effective rules before releasing policy/history.
+
 ## Shared checkpoint — 2026-12-27 (GitHub snapshot before these docs)
 
 | Repo / branch | Head at audit | State |
