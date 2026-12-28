@@ -1,6 +1,13 @@
 # Respawn — Backend work status
 
-## Current handoff — 2026-12-28: test weighted save false 500
+## Current handoff — 2026-12-28: temporary loot CP aliases
+
+- [PR #38](https://github.com/AntonOmelchuk/alliance-analytics/pull/38), branch `fix/temporary-loot-cp-aliases` off dev `b4aa2cee2e60e487b91ebaf9df9f3d5c463c7c76`; implementation `1fc66aeb8b3b20188ad107a6ac71158484ca8da6`, tests `f7307b1826d8d7dfa5a31f8e03b59adb258e4683`. Open, not merged or deployed.
+- Owner approved temporary weighted-loot-only alias lookup: AllyActivities `Arian` → roster `Aryan`, `Miki` → roster `MikiMik`. Exact matches win, exclusions remain enforced, ambiguous duplicate columns fail closed, roster and saved-history names are not rewritten. No new CPs, policy changes, version bump, frontend or bot changes.
+- Validation: 71 pytest tests + 4 subtests on local backend snapshot refreshed with current loot files/dependencies from dev; scoped Ruff passed. Mocked preview/roll and five new regression tests. No live data writes.
+- Next: after merge and backend deploy verify both CPs have weekly numeric DKP; threshold still applies. Once the spreadsheet names agree, remove the temporary alias fallback and its regression tests. If the roster name itself changes, separately review historical identity continuity before any migration; never rewrite old draws as a side effect.
+
+## Previous handoff — 2026-12-28: test weighted save false 500
 
 - Backend #36 merged into dev at `e7ebc30402926e7b253f9f0e295d41608dac7ffe`. Owner reported saved history visible in Admin while the randomizer showed a 500. Render logs contain `ValueError: Value must not be none.`; Firebase Admin SDK rejects a None transaction result. Reproduced with SDK-compatible fake before fixing.
 - [PR #37](https://github.com/AntonOmelchuk/alliance-analytics/pull/37), implementation commit `45aeb01a050815b25c9d377060423ae1b82e5f73`; branch `fix/test-loot-save-response`: after committing a test weighted draw, replace its pending payload with a small saved-ID marker, preserving newer drafts. A Firebase cleanup exception after commit is logged without changing the successful save response. Retries remain idempotent; official history and existing policy are unchanged.

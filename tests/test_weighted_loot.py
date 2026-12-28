@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -13,7 +13,7 @@ from app.api.routers import loot as history_routes
 from app.api.routers import loot_weighted as routes
 from app.core import discord_auth
 from app.schemas.loot_policy import LootPolicy
-from app.services import loot
+from app.services import loot, weekly_loot_points
 from app.services import loot_weighted as weighted
 from app.services.weekly_loot_points import WeeklyPointsUnavailable, summarize_week
 
@@ -170,3 +170,90 @@ def test_weighted_routes_preview_roll_save_idempotence_and_permissions():
         )
         rules.return_value = LootPolicy(minimum_percent=30)
         assert client.post("/api/loot/weighted/roll", json=request).status_code == 409
+
+
+def test_temporary_aliases_use_roster_identity_and_real_weekly_points():
+    source = frame()
+    source.iloc[3, 5:] = [" Arian ", "MIKI", "Gamma"]
+    points, reference, events = summarize_week(
+        source,
+        {"aryan", "mikimik", "gamma"},
+        "2026-12-22",
+        "2026-12-29",
+        date(2026, 12, 29),
+    )
+    assert points == {"aryan": Decimal("14.5"), "mikimik": Decimal(14), "gamma": Decimal(1)}
+    assert reference == Decimal("14.5")
+    assert events == 3
+
+
+def test_temporary_aliases_prefer_exact_match_and_support_corrected_roster():
+    source = frame()
+    source.iloc[3, 5:] = ["Arian", "Aryan", "Miki"]
+    args = ("2026-12-22", "2026-12-29", date(2026, 12, 29))
+    points, _, _ = summarize_week(source, {"aryan", "mikimik"}, *args)
+    assert points == {"aryan": Decimal(14), "mikimik": Decimal(1)}
+    points, _, _ = summarize_week(source, {"arian", "miki"}, *args)
+    assert points == {"arian": Decimal("14.5"), "miki": Decimal(1)}
+    points, _, _ = summarize_week(source, {"arian", "aryan", "miki"}, *args)
+    assert points == {"arian": Decimal("14.5"), "aryan": Decimal(14), "miki": Decimal(1)}
+
+
+def test_temporary_aliases_never_admit_excluded_or_inactive_parties():
+    source = frame()
+    source.iloc[3, 5:] = ["Arian", "Miki", "Gamma"]
+    points, _, _ = summarize_week(
+        source,
+        {"aryan", "gamma"},
+        "2026-12-22",
+        "2026-12-29",
+        date(2026, 12, 29),
+        excluded_names={"arian"},
+    )
+    assert points == {"gamma": Decimal(1)}
+
+
+def test_temporary_aliases_reject_ambiguous_duplicate_fallback_columns():
+    source = frame()
+    source.iloc[3, 5:] = ["Arian", " arian ", "Gamma"]
+    with pytest.raises(WeeklyPointsUnavailable, match="Duplicate CP columns"):
+        summarize_week(source, {"aryan", "gamma"}, "2026-12-22", "2026-12-29", date(2026, 12, 29))
+
+
+def test_preview_and_roll_use_alias_points_under_original_roster_names():
+    source = frame()
+    source.iloc[3, 5:] = ["Arian", "Miki", "Gamma"]
+    start = datetime(2026, 12, 22, tzinfo=UTC)
+    end = datetime(2026, 12, 29, tzinfo=UTC)
+    snapshot = {"data": (source, set()), "updated_at": end.timestamp(), "stale": False}
+    roster = [SimpleNamespace(name=name, status="active") for name in ("Aryan", "MikiMik", "Gamma")]
+    roster.append(SimpleNamespace(name="DeathWish", status="inactive"))
+    app = FastAPI()
+    app.include_router(routes.router)
+    client = TestClient(app)
+    with (
+        patch.object(weekly_loot_points.source, "get", return_value=snapshot),
+        patch.object(weekly_loot_points, "get_roster", return_value=roster),
+        patch.object(weighted.loot_policy, "completed_week", return_value=(start, end)),
+        patch.object(
+            weighted.loot_policy, "read_policy", return_value=LootPolicy(minimum_percent=25)
+        ),
+    ):
+        response = client.get("/api/loot/weighted/preview")
+        assert response.status_code == 200
+        preview = response.json()
+        assert preview["parties"] == [
+            {"name": "Aryan", "points": "14.5", "eligible": True},
+            {"name": "Gamma", "points": "1", "eligible": False},
+            {"name": "MikiMik", "points": "14", "eligible": True},
+        ]
+        request = {
+            "snapshot_id": preview["snapshot_id"],
+            "participants": ["Aryan", "MikiMik"],
+            "lots": [{"description": "Ring"}],
+        }
+        response = client.post("/api/loot/weighted/roll", json=request)
+        assert response.status_code == 200
+        draw = response.json()
+        assert draw["participants"] == ["Aryan", "MikiMik"]
+        assert draw["lots"][0]["winner"] in request["participants"]
