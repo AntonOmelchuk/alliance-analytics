@@ -2,6 +2,7 @@
 
 ## Draft handoff — 2026-12-28: weighted loot policy
 
+- Draft [#34](https://github.com/AntonOmelchuk/alliance-analytics/pull/34) (implementation 7abf5c6b); companion [#206](https://github.com/AntonOmelchuk/boss-schedule/pull/206) (503c6922). Both target dev; neither merged.
 - Frontend history #205 merged to dev 5bace0e3; backend history #33 is open, unchanged by this draft.
 - Independent branch `feat/loot-weighted-policy` from dev e41ee313: authenticated mutable 0–100% threshold (default 25), fixed 60/40, exact probability and no-repeat round engine, candidate Tuesday 19:30 UTC week calculation.
 - Blockers: confirm actual DKP formula/bonuses and maximum available DKP, and how to assign Tuesday events without timestamps. No weighted selection endpoint, source adapter or weighted official history enabled yet. Keep draft until confirmed.
