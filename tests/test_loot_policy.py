@@ -14,12 +14,12 @@ from app.services import loot_policy as policy
 
 
 def test_week_cutoff():
-    start, end = policy.completed_week(datetime(2026, 12, 29, 19, 29, tzinfo=UTC))
-    assert start == datetime(2026, 12, 15, 19, 30, tzinfo=UTC)
-    assert end == datetime(2026, 12, 22, 19, 30, tzinfo=UTC)
-    start, end = policy.completed_week(datetime(2026, 12, 29, 19, 30, tzinfo=UTC))
-    assert start == datetime(2026, 12, 22, 19, 30, tzinfo=UTC)
-    assert end == datetime(2026, 12, 29, 19, 30, tzinfo=UTC)
+    start, end = policy.completed_week(datetime(2026, 12, 28, 23, 59, tzinfo=UTC))
+    assert start == datetime(2026, 12, 15, tzinfo=UTC)
+    assert end == datetime(2026, 12, 22, tzinfo=UTC)
+    start, end = policy.completed_week(datetime(2026, 12, 29, tzinfo=UTC))
+    assert start == datetime(2026, 12, 22, tzinfo=UTC)
+    assert end == datetime(2026, 12, 29, tzinfo=UTC)
 
 
 def test_threshold_against_maximum_available_dkp():

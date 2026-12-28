@@ -30,22 +30,20 @@ def update_policy(payload: LootPolicyUpdate) -> LootPolicy:
 
 
 def completed_week(now: datetime) -> tuple[datetime, datetime]:
-    """The most recent completed Tuesday 19:30 UTC to Tuesday 19:30 UTC period."""
+    """The most recent completed Tuesday 00:00 UTC to Tuesday 00:00 UTC period."""
     if now.tzinfo is None:
         raise ValueError("A timezone-aware timestamp is required")
     now = now.astimezone(UTC)
     end = datetime.combine(
-        now.date() - timedelta(days=(now.weekday() - 1) % 7), time(19, 30), tzinfo=UTC
+        now.date() - timedelta(days=(now.weekday() - 1) % 7), time(0, 0), tzinfo=UTC
     )
-    if now < end:
-        end -= timedelta(days=7)
     return end - timedelta(days=7), end
 
 
 def eligible_parties(
     points: Mapping[str, Decimal], possible: Decimal, minimum_percent: int
 ) -> dict[str, Decimal]:
-    """Use the maximum *earnable* DKP, not the best observed CP or alliance total."""
+    """Use the highest total earned by one active CP in the completed week."""
     if not possible.is_finite() or possible <= 0:
         raise ValueError("Valid maximum available DKP required")
     if not 0 <= minimum_percent <= 100:
