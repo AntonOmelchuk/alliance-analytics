@@ -1,6 +1,8 @@
 import logging
 import sys
 
+from app.services.diagnostics import DiagnosticHandler
+
 
 def setup_logging(level: str = "INFO") -> None:
     logging.basicConfig(
@@ -13,3 +15,4 @@ def setup_logging(level: str = "INFO") -> None:
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
     logging.getLogger("apscheduler").setLevel(logging.WARNING)
+    logging.getLogger().addHandler(DiagnosticHandler(level=logging.WARNING))
