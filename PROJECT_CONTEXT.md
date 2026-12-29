@@ -94,3 +94,7 @@ Before deployment verify effective RTDB rules deny client reads/writes throughou
 `loot_history`, including inherited grants. Shared dev and production use the same
 API/data, so test mode is not a separate Firebase project. Deploy backend first;
 do not test official mutations against live data.
+
+## System diagnostics contract
+
+- Diagnostics: POST /api/system/diagnostics accepts only fixed frontend codes from stable dev/prod origins and limits reports per worker. GET /api/system/diagnostics requires a verified Discord session and current ADMIN role. Private client_activity_v1/diagnostics stores UTC daily grouped counts for seven days; one-minute best-effort flush, no writes when idle, no raw messages or identities. Before deployment, verify effective RTDB rules deny direct client access. Shared backend events are not attributed to a frontend environment.
