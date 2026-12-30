@@ -89,3 +89,9 @@ Adds POST /api/system/launch and /member-version; bounded atomic daily counters 
 - Review launch aggregation bounds, rate/abuse protection, privacy, role validation, expired record pruning and old-client behavior before release. Verify private RTDB rules rather than relying on code.
 - Confirm disabled date node and push deduplication with bot/frontend versions in controlled tests; real live sends not authorized during audit.
 - AI screenshot DKP is a prior proposed workflow, not proven implemented. Current /api/ocr/parse-respawn is for respawn screenshots. Earlier analysis flagged that alliance DKP importer and member template may handle attendance markers differently; recheck exact target tab, dates, roster row, formulas and marker semantics with fixtures before any write. Use an authorized copy of the spreadsheet; do not expose raw member data.
+
+
+## PWA alert reconciliation — 2026-12-30
+
+Proposed branch `fix/pwa-alert-reconciliation` based on dev 0cb6d652; paired frontend branch based on 5f11c201. Device-scoped read and atomic single-alert changes replace client-side whole-map updates for the new build; successful dispatch consumes one-shot alerts only, failed delivery stays eligible for retry in the existing send window, recurring PvP remains armed. Known expired one-shot alerts are cleaned by the worker. No change to notification schedules, RTDB rules or live data. Legacy clients remain compatible, but can still write their old whole-map state.
+Validation: five pure Python unit tests and Python compile checks; integration dependencies and live delivery not yet verified. Deploy backend first, then matching PWA frontend. Verify on dedicated test devices before production rollout.

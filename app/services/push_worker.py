@@ -9,6 +9,7 @@ from requests import Session
 
 from app.core.config import settings
 from app.services.clan_pvp import clan_pvp_event
+from app.services.push_alert_state import consume_if_unchanged, read_alerts
 from app.services.push_endpoints import is_supported_push_endpoint
 
 logger = logging.getLogger(__name__)
@@ -79,7 +80,7 @@ class PushSession(Session):
         return super().request(method, url, **{**kwargs, "allow_redirects": False})
 
 
-def send_notification(sub_key: str, sub_data: dict, title: str, body: str, event_id: str) -> None:
+def send_notification(sub_key: str, sub_data: dict, title: str, body: str, event_id: str) -> bool:
     try:
         if isinstance(sub_data, str):
             sub_data = json.loads(sub_data)
@@ -90,12 +91,12 @@ def send_notification(sub_key: str, sub_data: dict, title: str, body: str, event
             keys = json.loads(keys)
 
         if not endpoint or not keys or not isinstance(keys, dict):
-            logger.warning("Missing or invalid endpoint/keys for %s", sub_key)
-            return
+            logger.warning("Missing or invalid endpoint/keys for %s", sub_key[:10])
+            return False
 
         if not is_supported_push_endpoint(endpoint):
             logger.warning("Skipped unsupported push endpoint for subscription %s", sub_key[:10])
-            return
+            return False
 
         parsed_url = urlparse(endpoint)
         payload = json.dumps({"title": title, "body": body, "eventId": event_id})
@@ -117,12 +118,14 @@ def send_notification(sub_key: str, sub_data: dict, title: str, body: str, event
                 requests_session=session,
             )
         logger.info("Push sent for event '%s' -> %s", event_id, sub_key[:10])
+        return True
     except WebPushException as exc:
-        logger.warning("WebPushException for %s: %s", sub_key, exc)
-        if exc.response and exc.response.status_code in {400, 403, 404, 410}:
+        logger.warning("WebPushException for %s", sub_key[:10])
+        if exc.response is not None and exc.response.status_code in {404, 410}:
             remove_invalid_subscription(sub_key)
     except Exception:
-        logger.exception("Failed to send notification to %s", sub_key)
+        logger.exception("Failed to send notification to %s", sub_key[:10])
+    return False
 
 
 def _iter_events(events_ref: object):
@@ -194,6 +197,15 @@ def _build_events_schedule(
     return events_schedule
 
 
+def _consume_alert(sub_key: str, event_key: str, alert_info: dict) -> None:
+    try:
+        db.reference(f"push_subscriptions/{sub_key}/alerts/{event_key}").transaction(
+            lambda current: consume_if_unchanged(current, alert_info)
+        )
+    except Exception:
+        logger.exception("Failed to remove dynamic alert '%s'", event_key)
+
+
 async def check_and_send_push_notifications() -> None:
     if len(SENT_TRACKER) > 2000:
         SENT_TRACKER.clear()
@@ -218,12 +230,12 @@ async def check_and_send_push_notifications() -> None:
     events_schedule = _build_events_schedule(regroups.get("events"), now_utc, disabled)
     logger.info("Processing %s subscription(s)", len(subs_ref))
 
-    for sub_key, sub_data in subs_ref.items():
+    for sub_key, sub_data in _iter_events(subs_ref):
         if not isinstance(sub_data, dict):
             continue
 
         endpoint = sub_data.get("endpoint", "")
-        alerts = sub_data.get("alerts", {})
+        alerts = read_alerts(sub_data)
         user_lang = sub_data.get("lang", "en")
 
         for event_key in list(alerts.keys()):
@@ -234,8 +246,13 @@ async def check_and_send_push_notifications() -> None:
 
             event = events_schedule[event_key]
             respawn_ts = event["timestamp"]
-            dedup_key = f"{endpoint}_{event_key}_{respawn_ts}"
-            if dedup_key in SENT_TRACKER:
+            recurring = event.get("is_pvp", False)
+            revision = alert_info.get("revision", "")
+            dedup_key = f"{endpoint}_{event_key}_{respawn_ts}_{revision}"
+
+            if dedup_key in SENT_TRACKER or (not recurring and respawn_ts <= current_timestamp_ms):
+                if not recurring:
+                    _consume_alert(sub_key, event_key, alert_info)
                 continue
 
             lead_time_min = alert_info.get("leadTimeMinutes", 30)
@@ -251,20 +268,17 @@ async def check_and_send_push_notifications() -> None:
                 minutes=lead_time_min,
                 event_type=event.get("type", ""),
             )
-            send_notification(
+            delivered = send_notification(
                 sub_key=sub_key,
                 sub_data=sub_data,
                 title=title,
                 body=body,
                 event_id=event_key,
             )
-            SENT_TRACKER.add(dedup_key)
-
-            if not event.get("is_pvp", False):
-                try:
-                    db.reference(f"push_subscriptions/{sub_key}/alerts/{event_key}").delete()
-                    logger.info("Removed dynamic alert '%s' for %s", event_key, sub_key[:8])
-                except Exception:
-                    logger.exception("Failed to remove dynamic alert '%s'", event_key)
+            if delivered:
+                SENT_TRACKER.add(dedup_key)
+                if not recurring:
+                    _consume_alert(sub_key, event_key, alert_info)
 
     logger.info("Push worker complete")
+
