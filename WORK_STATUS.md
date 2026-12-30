@@ -16,6 +16,8 @@
 
 ## Content count badge API — 2026-12-30
 
+[PR #41](https://github.com/AntonOmelchuk/alliance-analytics/pull/41), implementation `d8a76d4d`; paired frontend [#221](https://github.com/AntonOmelchuk/boss-schedule/pull/221). Draft, not merged or deployed.
+
 Proposed branch `feat/content-count-badges` based on dev 0cb6d652. GET `/api/epics/badge-count` returns only total farmed, updated_at, and stale from the existing EpicData DashboardCache, without forced sheet refresh or a new data source. Frontend uses a silent local baseline and a five-minute visible-tab cadence. Two focused Python tests and compile checks passed; full service integration/live deployment not tested. Deploy compatible API before matching frontend; no Firebase, bot, or sheet writes.
 
 ## Previous handoff — 2026-12-28: test weighted save false 500
