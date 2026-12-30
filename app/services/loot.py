@@ -2,7 +2,7 @@ from datetime import UTC, datetime
 
 from firebase_admin import db
 
-from app.schemas.loot import LootDraw, LootPartyStats
+from app.schemas.loot import LootDraw, LootPartyStats, ManualLootDraw
 
 DRAW_PATH = "loot_history/v1/draws"
 TEST_DRAW_PATH = "loot_history/v1/test_draws"
@@ -49,7 +49,8 @@ def aggregate_draws(records: dict | None) -> list[LootPartyStats]:
     for record in (records or {}).values():
         if record.get("voided") or record.get("deleted"):
             continue
-        draw = LootDraw.model_validate(record["draw"])
+        model = ManualLootDraw if record.get("manual") else LootDraw
+        draw = model.model_validate(record["draw"])
         winners = {lot.winner.lower() for lot in draw.lots}
         for name in draw.participants:
             key = name.lower()

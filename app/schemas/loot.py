@@ -54,6 +54,10 @@ class LootDraw(BaseModel):
             raise ValueError("Weighted snapshot required only for weighted draws")
         if self.weighted is not None and len(self.weighted.rounds) != len(self.lots):
             raise ValueError("One probability snapshot required per lot")
+        self.validate_participants()
+        return self
+
+    def validate_participants(self):
         if self.id.version != 4:
             raise ValueError("Draw ID must be a UUIDv4")
         keys = {name.lower() for name in self.participants}
@@ -66,6 +70,15 @@ class LootDraw(BaseModel):
             if lot.winner.lower() not in pool:
                 raise ValueError("Winner was not eligible in this round")
             pool.remove(lot.winner.lower())
+        return self
+
+
+class ManualLootDraw(LootDraw):
+    weighted: None = None
+
+    @model_validator(mode="after")
+    def validate_draw(self):
+        self.validate_participants()
         return self
 
 

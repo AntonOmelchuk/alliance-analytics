@@ -13,6 +13,7 @@ from app.schemas.loot_admin import (
     LootRecord,
     LootScope,
     LootVoidRequest,
+    ManualLootRequest,
 )
 from app.schemas.loot_weighted import WeightedSaveRequest
 from app.services import loot, loot_admin, loot_weighted, weekly_loot_points
@@ -48,6 +49,16 @@ def history(
     if start and end and start > end:
         raise HTTPException(422, "Start date must precede end date.")
     return loot_admin.history(scope, mode, cp, start, end, offset, limit)
+
+
+@router.post("/history/manual", response_model=LootSaveResult)
+def manual(payload: ManualLootRequest, request: Request) -> LootSaveResult:
+    uid = administrator(request)
+    try:
+        loot_admin.save_manual(payload, uid)
+    except loot.DrawConflict as exc:
+        raise HTTPException(409, "A matching draw already exists or ID was used.") from exc
+    return LootSaveResult(id=str(payload.draw.id))
 
 
 @router.get("/history/{id}", response_model=LootRecord)
