@@ -25,6 +25,10 @@ Both stable websites use the same live Firebase data and forward /api requests t
 - Schedule screenshots: website initiates; backend verifies Discord access and publishes to the guild's configured channel; bot manages /schedule set-channel and /schedule disable. Scheduled screenshot messages mention @everyone; Marketplace messages do not. Never use live pings for tests.
 - Preserve existing access roles, identity flows, cache contracts, translations and responsive UX. Review cross-repo changes together, deploy compatible API and notification workers before clients that need them.
 
+## Navigation count badges
+
+GET `/api/epics/badge-count` exposes only total_farmed and existing dashboard freshness metadata from the public cached epic snapshot. No force-refresh parameter, database writes, or new private data. The paired frontend compares a browser-local baseline; sheet corrections can affect net totals.
+
 ## Backend architecture
 
 Python >=3.11, FastAPI/Uvicorn, Gunicorn, Pydantic, Pandas/NumPy, Firebase Admin SDK, Requests/httpx, APScheduler and pywebpush. app/main.py includes routers, initializes Firebase, schedules Web Push every minute and cache warming/diagnostics pruning. main.py is ASGI entrypoint. Render hosting from README; exact deployment state not audited. Configuration in app/core/config.py (env variables, no committed secrets).

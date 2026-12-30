@@ -105,6 +105,10 @@ class SnapshotInfo(BaseModel):
     stale: bool
 
 
+class EpicBadgeCountResponse(SnapshotInfo):
+    total_farmed: int
+
+
 class EpicResponse(SnapshotInfo):
     status: str = "success"
     data: EpicData
@@ -138,3 +142,4 @@ class AllianceDashboardData(BaseModel):
 class AllianceDashboardResponse(SnapshotInfo):
     status: str = "success"
     data: AllianceDashboardData
+
