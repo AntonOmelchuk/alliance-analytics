@@ -14,6 +14,10 @@
 - Validation: 71 pytest tests + 4 subtests on local backend snapshot refreshed with current loot files/dependencies from dev; scoped Ruff passed. Mocked preview/roll and five new regression tests. No live data writes.
 - Next: after merge and backend deploy verify both CPs have weekly numeric DKP; threshold still applies. Once the spreadsheet names agree, remove the temporary alias fallback and its regression tests. If the roster name itself changes, separately review historical identity continuity before any migration; never rewrite old draws as a side effect.
 
+## Content count badge API — 2026-12-30
+
+Proposed branch `feat/content-count-badges` based on dev 0cb6d652. GET `/api/epics/badge-count` returns only total farmed, updated_at, and stale from the existing EpicData DashboardCache, without forced sheet refresh or a new data source. Frontend uses a silent local baseline and a five-minute visible-tab cadence. Two focused Python tests and compile checks passed; full service integration/live deployment not tested. Deploy compatible API before matching frontend; no Firebase, bot, or sheet writes.
+
 ## Previous handoff — 2026-12-28: test weighted save false 500
 
 - Backend #36 merged into dev at `e7ebc30402926e7b253f9f0e295d41608dac7ffe`. Owner reported saved history visible in Admin while the randomizer showed a 500. Render logs contain `ValueError: Value must not be none.`; Firebase Admin SDK rejects a None transaction result. Reproduced with SDK-compatible fake before fixing.
@@ -89,3 +93,4 @@ Adds POST /api/system/launch and /member-version; bounded atomic daily counters 
 - Review launch aggregation bounds, rate/abuse protection, privacy, role validation, expired record pruning and old-client behavior before release. Verify private RTDB rules rather than relying on code.
 - Confirm disabled date node and push deduplication with bot/frontend versions in controlled tests; real live sends not authorized during audit.
 - AI screenshot DKP is a prior proposed workflow, not proven implemented. Current /api/ocr/parse-respawn is for respawn screenshots. Earlier analysis flagged that alliance DKP importer and member template may handle attendance markers differently; recheck exact target tab, dates, roster row, formulas and marker semantics with fixtures before any write. Use an authorized copy of the spreadsheet; do not expose raw member data.
+
