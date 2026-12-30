@@ -93,5 +93,7 @@ Adds POST /api/system/launch and /member-version; bounded atomic daily counters 
 
 ## PWA alert reconciliation — 2026-12-30
 
+[PR #40](https://github.com/AntonOmelchuk/alliance-analytics/pull/40), implementation `6ff30e70`; paired frontend [#218](https://github.com/AntonOmelchuk/boss-schedule/pull/218). Draft. Nine focused tests (five pure and four executing the worker with mocked dispatch/DB and stubbed unavailable external clients) passed; no real notifications or live data changes.
+
 Proposed branch `fix/pwa-alert-reconciliation` based on dev 0cb6d652; paired frontend branch based on 5f11c201. Device-scoped read and atomic single-alert changes replace client-side whole-map updates for the new build; successful dispatch consumes one-shot alerts only, failed delivery stays eligible for retry in the existing send window, recurring PvP remains armed. Known expired one-shot alerts are cleaned by the worker. No change to notification schedules, RTDB rules or live data. Legacy clients remain compatible, but can still write their old whole-map state.
 Validation: five pure Python unit tests and Python compile checks; integration dependencies and live delivery not yet verified. Deploy backend first, then matching PWA frontend. Verify on dedicated test devices before production rollout.
