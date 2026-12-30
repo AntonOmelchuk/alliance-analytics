@@ -103,3 +103,7 @@ do not test official mutations against live data.
 
 - Diagnostics: POST /api/system/diagnostics accepts only fixed frontend codes from stable dev/prod origins and limits reports per worker. GET /api/system/diagnostics requires a verified Discord session and current ADMIN role. Private client_activity_v1/diagnostics stores UTC daily grouped counts for seven days; one-minute best-effort flush, no writes when idle, no raw messages or identities. Before deployment, verify effective RTDB rules deny direct client access. Shared backend events are not attributed to a frontend environment.
 
+
+### Personal PWA alert state
+
+POST `/api/push/state` reads alerts for the existing device subscription; POST `/api/push/alert` atomically changes one alert (null disables). The endpoints compare the stored device keys, return only alert settings, and preserve the five-alert limit. One-shot cleanup uses an alert revision so it cannot consume a concurrently rearmed alert; recurring PvP preferences remain armed. Legacy `/subscribe` remains unchanged for older clients. Deploy the compatible API before the matching frontend; no new Firebase rules.

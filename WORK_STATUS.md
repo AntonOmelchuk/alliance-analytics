@@ -16,7 +16,7 @@
 
 ## Content count badge API — 2026-12-30
 
-[PR #41](https://github.com/AntonOmelchuk/alliance-analytics/pull/41), implementation `d8a76d4d`; paired frontend [#221](https://github.com/AntonOmelchuk/boss-schedule/pull/221). Draft, not merged or deployed.
+[PR #41](https://github.com/AntonOmelchuk/alliance-analytics/pull/41), implementation `d8a76d4d`; paired frontend [#221](https://github.com/AntonOmelchuk/boss-schedule/pull/221). Ready for merge into dev; deployment not yet verified.
 
 Proposed branch `feat/content-count-badges` based on dev 0cb6d652. GET `/api/epics/badge-count` returns only total farmed, updated_at, and stale from the existing EpicData DashboardCache, without forced sheet refresh or a new data source. Frontend uses a silent local baseline and a five-minute visible-tab cadence. Two focused Python tests and compile checks passed; full service integration/live deployment not tested. Deploy compatible API before matching frontend; no Firebase, bot, or sheet writes.
 
@@ -96,3 +96,10 @@ Adds POST /api/system/launch and /member-version; bounded atomic daily counters 
 - Confirm disabled date node and push deduplication with bot/frontend versions in controlled tests; real live sends not authorized during audit.
 - AI screenshot DKP is a prior proposed workflow, not proven implemented. Current /api/ocr/parse-respawn is for respawn screenshots. Earlier analysis flagged that alliance DKP importer and member template may handle attendance markers differently; recheck exact target tab, dates, roster row, formulas and marker semantics with fixtures before any write. Use an authorized copy of the spreadsheet; do not expose raw member data.
 
+
+## PWA alert reconciliation — 2026-12-30
+
+[PR #40](https://github.com/AntonOmelchuk/alliance-analytics/pull/40), implementation `6ff30e70`; paired frontend [#218](https://github.com/AntonOmelchuk/boss-schedule/pull/218). Merged into dev at `f583dab0`; deployment not yet verified. Nine focused tests (five pure and four executing the worker with mocked dispatch/DB and stubbed unavailable external clients) passed; no real notifications or live data changes.
+
+Proposed branch `fix/pwa-alert-reconciliation` based on dev 0cb6d652; paired frontend branch based on 5f11c201. Device-scoped read and atomic single-alert changes replace client-side whole-map updates for the new build; successful dispatch consumes one-shot alerts only, failed delivery stays eligible for retry in the existing send window, recurring PvP remains armed. Known expired one-shot alerts are cleaned by the worker. No change to notification schedules, RTDB rules or live data. Legacy clients remain compatible, but can still write their old whole-map state.
+Validation: five pure Python unit tests and Python compile checks; integration dependencies and live delivery not yet verified. Deploy backend first, then matching PWA frontend. Verify on dedicated test devices before production rollout.
