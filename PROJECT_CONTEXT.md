@@ -107,3 +107,12 @@ do not test official mutations against live data.
 ### Personal PWA alert state
 
 POST `/api/push/state` reads alerts for the existing device subscription; POST `/api/push/alert` atomically changes one alert (null disables). The endpoints compare the stored device keys, return only alert settings, and preserve the five-alert limit. One-shot cleanup uses an alert revision so it cannot consume a concurrently rearmed alert; recurring PvP preferences remain armed. Legacy `/subscribe` remains unchanged for older clients. Deploy the compatible API before the matching frontend; no new Firebase rules.
+
+## Manual loot restoration
+
+ADMIN/CO_ADMIN can restore a missed official draw through POST /api/loot/admin/history/manual.
+The full historical participant pool, actual UTC draw date, mode, explicit winners and items,
+and an audit reason are required; the server records the actual save time and actor separately.
+A restored weighted result has no fabricated DKP/probability snapshot. Normal weighted saves
+still require a server-issued draw. A transaction prevents duplicate same-date lot results
+or reuse of a draw ID, and official void and aggregate semantics remain unchanged.

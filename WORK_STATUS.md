@@ -103,3 +103,13 @@ Adds POST /api/system/launch and /member-version; bounded atomic daily counters 
 
 Proposed branch `fix/pwa-alert-reconciliation` based on dev 0cb6d652; paired frontend branch based on 5f11c201. Device-scoped read and atomic single-alert changes replace client-side whole-map updates for the new build; successful dispatch consumes one-shot alerts only, failed delivery stays eligible for retry in the existing send window, recurring PvP remains armed. Known expired one-shot alerts are cleaned by the worker. No change to notification schedules, RTDB rules or live data. Legacy clients remain compatible, but can still write their old whole-map state.
 Validation: five pure Python unit tests and Python compile checks; integration dependencies and live delivery not yet verified. Deploy backend first, then matching PWA frontend. Verify on dedicated test devices before production rollout.
+
+## Manual loot restoration — 2026-12-30
+
+Draft branch feat/manual-loot-restoration from dev 3cfa765b. Adds an administrator-only
+historical draw restore endpoint with audit metadata, duplicate protection and full pool
+validation. History filters by the actual date for restored records. Three focused tests
+passed using stubbed Firebase with mocked transactions; compile checks passed. Full runtime
+and production write not tested. Pair with frontend feat/manual-loot-restoration; deploy
+compatible backend first. Do not insert the missing December 29 result until the mode and
+actual participating CPs are confirmed, or the original weighted pending draw is recovered.
