@@ -116,3 +116,10 @@ and an audit reason are required; the server records the actual save time and ac
 A restored weighted result has no fabricated DKP/probability snapshot. Normal weighted saves
 still require a server-issued draw. A transaction prevents duplicate same-date lot results
 or reuse of a draw ID, and official void and aggregate semantics remain unchanged.
+
+## Private Firebase MCP
+Optional outbound-only OpenAI tunnel on Render. A loopback stateless MCP server exposes only
+two read-only aggregate checks for reborn-5f1dc; no arbitrary paths or public HTTP endpoints.
+Enable with RESPAWN_MCP_TUNNEL_ID and RESPAWN_MCP_TUNNEL_API_KEY in Render secret storage.
+The separate opt-in operator recovery uses the audited, idempotent manual loot save service.
+Never store the recovery payload in Git, and clear RESPAWN_LOOT_RESTORE_ONCE after verification.

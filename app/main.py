@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
@@ -29,6 +30,8 @@ from app.api.routers import diagnostics as diagnostic_routes
 from app.core.config import settings
 from app.core.firebase import init_firebase
 from app.core.logging import setup_logging
+from app.core.loot_restore_once import restore_if_requested
+from app.core.mcp_tunnel import start_tunnel, stop_tunnel
 from app.core.web_origins import DEV_ORIGIN
 from app.services import activity as client_activity
 from app.services import dashboard
@@ -66,9 +69,15 @@ async def lifespan(_app: FastAPI):
                 max_instances=1,
             )
     scheduler.start()
-    yield
-    scheduler.shutdown()
-    diagnostics.flush(db.reference)
+    tunnel = start_tunnel()
+    recovery = asyncio.create_task(asyncio.to_thread(restore_if_requested))
+    try:
+        yield
+    finally:
+        await stop_tunnel(tunnel)
+        await recovery
+        scheduler.shutdown()
+        diagnostics.flush(db.reference)
 
 
 app = FastAPI(

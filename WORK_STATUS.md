@@ -113,3 +113,9 @@ passed using stubbed Firebase with mocked transactions; compile checks passed. F
 and production write not tested. Pair with frontend feat/manual-loot-restoration; deploy
 compatible backend first. Do not insert the missing December 29 result until the mode and
 actual participating CPs are confirmed, or the original weighted pending draw is recovered.
+
+## Private Firebase MCP — 2026-12-30
+Branch feat/private-firebase-mcp, targeted at dev. Optional loopback-only read-only tools,
+pinned verified outbound tunnel runtime; operator-only environment-gated manual loot recovery
+uses the existing audit and duplicate protection. Local compile and three mocked tests passed.
+No rules changed. Actual connector and deployment require verification; free Render may sleep.

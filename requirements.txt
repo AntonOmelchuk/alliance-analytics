@@ -13,3 +13,4 @@ apscheduler
 pywebpush
 python-multipart
 cryptography
+mcp==1.29.0
