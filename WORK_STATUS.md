@@ -1,5 +1,12 @@
 # Respawn — Backend work status
 
+## Current handoff — 2026-12-29: System diagnostics
+
+- Branch `feat/system-diagnostics` from dev `81e19d93aeb2ae0776989e46da7e3c69c51977ba`. Proposed, not merged or deployed.
+- Diagnostics: POST /api/system/diagnostics accepts only fixed frontend codes from stable dev/prod origins and limits reports per worker. GET /api/system/diagnostics requires a verified Discord session and current ADMIN role. Private client_activity_v1/diagnostics stores UTC daily grouped counts for seven days; one-minute best-effort flush, no writes when idle, no raw messages or identities. Before deployment, verify effective RTDB rules deny direct client access. Shared backend events are not attributed to a frontend environment.
+- Validation: 18 focused pytest tests passed (including admin, origin and quotas); scoped Ruff passed. Full current-dev suite and live integration pending.
+
+
 ## Current handoff — 2026-12-28: temporary loot CP aliases
 
 - [PR #38](https://github.com/AntonOmelchuk/alliance-analytics/pull/38), branch `fix/temporary-loot-cp-aliases` off dev `b4aa2cee2e60e487b91ebaf9df9f3d5c463c7c76`; implementation `1fc66aeb8b3b20188ad107a6ac71158484ca8da6`, tests `f7307b1826d8d7dfa5a31f8e03b59adb258e4683`. Open, not merged or deployed.

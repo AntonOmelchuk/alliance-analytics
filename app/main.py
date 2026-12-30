@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from firebase_admin import db
 
 from app import __version__
 from app.api.routers import (
@@ -24,6 +25,7 @@ from app.api.routers import (
     push,
     schedule_discord,
 )
+from app.api.routers import diagnostics as diagnostic_routes
 from app.core.config import settings
 from app.core.firebase import init_firebase
 from app.core.logging import setup_logging
@@ -31,6 +33,7 @@ from app.core.web_origins import DEV_ORIGIN
 from app.services import activity as client_activity
 from app.services import dashboard
 from app.services.api_totals import ApiTotals, CountApiResponses
+from app.services.diagnostics import diagnostics
 from app.services.push_worker import check_and_send_push_notifications
 
 setup_logging(settings.log_level)
@@ -42,6 +45,10 @@ scheduler = AsyncIOScheduler()
 async def lifespan(_app: FastAPI):
     init_firebase()
     scheduler.add_job(check_and_send_push_notifications, "interval", minutes=1)
+    scheduler.add_job(diagnostics.flush, "interval", minutes=1, args=[db.reference])
+    scheduler.add_job(
+        diagnostics.prune, "interval", hours=6, args=[db.reference], next_run_time=datetime.now(UTC)
+    )
     scheduler.add_job(
         client_activity.prune_inactive, "interval", hours=6, next_run_time=datetime.now(UTC)
     )
@@ -61,6 +68,7 @@ async def lifespan(_app: FastAPI):
     scheduler.start()
     yield
     scheduler.shutdown()
+    diagnostics.flush(db.reference)
 
 
 app = FastAPI(
@@ -82,6 +90,7 @@ app.add_middleware(
 
 app.include_router(health.router)
 app.include_router(activity.router)
+app.include_router(diagnostic_routes.router)
 app.include_router(loot.router)
 app.include_router(loot_admin.router)
 app.include_router(analytics.router)

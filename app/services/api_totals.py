@@ -5,6 +5,8 @@ from threading import Lock
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.services.diagnostics import diagnostics
+
 
 class ApiTotals:
     def __init__(self) -> None:
@@ -43,11 +45,15 @@ class CountApiResponses:
 
         started = False
 
+        def record(status: int) -> None:
+            self.totals.record(status)
+            diagnostics.api_error(getattr(scope.get("route"), "path", None), status)
+
         async def observe(message: Message) -> None:
             nonlocal started
             if message["type"] == "http.response.start":
                 started = True
-                self.totals.record(message["status"])
+                record(message["status"])
             await send(message)
 
         try:
@@ -55,5 +61,5 @@ class CountApiResponses:
         except Exception:
             # The outer server error middleware produces a 500 for unhandled errors.
             if not started:
-                self.totals.record(500)
+                record(500)
             raise
