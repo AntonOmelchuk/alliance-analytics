@@ -3,6 +3,7 @@ from unittest import TestCase
 from app.services.push_alert_state import (
     AlertLimit,
     DeviceMismatch,
+    NoAlertMutation,
     change_alert,
     consume_if_unchanged,
     read_alerts,
@@ -46,12 +47,18 @@ class PushAlertStateTests(TestCase):
     def test_worker_does_not_consume_new_revision(self):
         old = {"leadTimeMinutes": 30, "revision": "old"}
         new = {"leadTimeMinutes": 30, "revision": "new"}
-        self.assertIsNone(consume_if_unchanged(old, old))
-        self.assertEqual(consume_if_unchanged(new, old), new)
-        self.assertIsNone(consume_if_unchanged(None, old))
+        current = {"endpoint": "test", "keys": {"auth": "test"}, "alerts": {"Baium": old, "Zaken": new}}
+        result = consume_if_unchanged(current, "Baium", old)
+        self.assertEqual(result, {**current, "alerts": {"Zaken": new}})
+        self.assertEqual(current["alerts"]["Baium"], old)
+        self.assertEqual(consume_if_unchanged({"alerts": {"Baium": old}}, "Baium", old), {"alerts": {}})
+        for missing_or_changed in (None, {"alerts": {}}, {"alerts": {"Baium": new}}):
+            with self.assertRaises(NoAlertMutation):
+                consume_if_unchanged(missing_or_changed, "Baium", old)
 
     def test_no_subscription_on_disable_and_valid_keys(self):
-        self.assertIsNone(self.update(None, "Baium"))
+        with self.assertRaises(NoAlertMutation):
+            self.update(None, "Baium")
         self.assertTrue(valid_event_key("Capture The Base-04:00"))
         for key in ("", "a/b", "a.b", "$bad", "a\n"):
             self.assertFalse(valid_event_key(key))

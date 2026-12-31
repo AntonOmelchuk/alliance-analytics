@@ -9,7 +9,7 @@ from requests import Session
 
 from app.core.config import settings
 from app.services.clan_pvp import clan_pvp_event
-from app.services.push_alert_state import consume_if_unchanged, read_alerts
+from app.services.push_alert_state import NoAlertMutation, consume_if_unchanged, read_alerts
 from app.services.push_endpoints import is_supported_push_endpoint
 
 logger = logging.getLogger(__name__)
@@ -199,9 +199,11 @@ def _build_events_schedule(
 
 def _consume_alert(sub_key: str, event_key: str, alert_info: dict) -> None:
     try:
-        db.reference(f"push_subscriptions/{sub_key}/alerts/{event_key}").transaction(
-            lambda current: consume_if_unchanged(current, alert_info)
+        db.reference(f"push_subscriptions/{sub_key}").transaction(
+            lambda current: consume_if_unchanged(current, event_key, alert_info)
         )
+    except NoAlertMutation:
+        return
     except Exception:
         logger.exception("Failed to remove dynamic alert '%s'", event_key)
 

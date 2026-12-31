@@ -18,6 +18,7 @@ from app.schemas.push import (
 from app.services.push_alert_state import (
     AlertLimit,
     DeviceMismatch,
+    NoAlertMutation,
     change_alert,
     read_alerts,
     valid_event_key,
@@ -79,6 +80,8 @@ def update_push_alert(data: PushAlertRequest) -> dict:
             )
         )
         return {"alerts": read_alerts(result)}
+    except NoAlertMutation:
+        return {"alerts": {}}
     except DeviceMismatch as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except AlertLimit as exc:

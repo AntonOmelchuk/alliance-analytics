@@ -1,5 +1,10 @@
 # Respawn — Backend work status
 
+## Push one-shot transaction cleanup — 2026-12-31
+
+- Topic `fix/push-alert-cleanup-transaction` targets dev `bfb588b`. The prior worker attempted a null return from a child Firebase transaction, which the Admin SDK rejects. Use a parent subscription transaction with conditional revision comparison, preserving other fields and alerts; abort no-op callbacks without writes. Disable on a missing subscription returns an empty state. Existing delivery, schedule and recurring preferences are unchanged. No database rule change.
+- Validation: 12 targeted unittest cases passed using actual fetched application source with mocked Firebase, requests, and Web Push SDK imports, including a fake rejecting null transactions; Python compile checks passed. SDK/runtime and real iOS/Android delivery not verified; wait for approved deployment before device testing. No live Firebase or notification writes.
+
 ## Current handoff — 2026-12-29: System diagnostics
 
 - Branch `feat/system-diagnostics` from dev `81e19d93aeb2ae0776989e46da7e3c69c51977ba`. Proposed, not merged or deployed.
