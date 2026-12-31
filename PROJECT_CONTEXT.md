@@ -123,3 +123,7 @@ two read-only aggregate checks for reborn-5f1dc; no arbitrary paths or public HT
 Enable with RESPAWN_MCP_TUNNEL_ID and RESPAWN_MCP_TUNNEL_API_KEY in Render secret storage.
 The separate opt-in operator recovery uses the audited, idempotent manual loot save service.
 Never store the recovery payload in Git, and clear RESPAWN_LOOT_RESTORE_ONCE after verification.
+
+### Push one-shot cleanup transaction
+
+After a successful send or expiry, the worker removes the matching alert in a transaction on the device subscription, preserving all other alerts and fields. A changed revision or missing subscription aborts without writing; the callback never returns None (Firebase Admin rejects that value). Disabling an alert on an already absent device returns an empty state without creating a subscription. Recurring or failed-delivery alerts are unchanged.

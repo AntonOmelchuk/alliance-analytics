@@ -13,6 +13,10 @@ class AlertLimit(ValueError):
     pass
 
 
+class NoAlertMutation(Exception):
+    """Abort a transaction without writing or recreating a subscription."""
+
+
 def valid_event_key(key: str) -> bool:
     return bool(key) and len(key.encode("utf-8")) <= 768 and not any(
         c in ".$#[]/" or ord(c) < 32 or ord(c) == 127 for c in key
@@ -63,10 +67,10 @@ def change_alert(
     lang: str | None,
     discord_id: str | None,
     revision: str | None = None,
-) -> dict | None:
+) -> dict:
     verify_device(current, endpoint, keys)
     if current is None and alert is None:
-        return None
+        raise NoAlertMutation
     alerts = read_alerts(current)
     if alert is None:
         alerts.pop(event_id, None)
@@ -85,6 +89,10 @@ def change_alert(
     }
 
 
-def consume_if_unchanged(current: dict | None, expected: dict) -> dict | None:
-    """Never consume a user's newly armed alert after a concurrent send."""
-    return None if current == expected else current
+def consume_if_unchanged(current: dict | None, event_id: str, expected: dict) -> dict:
+    """Remove one matching alert at the parent; Firebase transactions reject None."""
+    alerts = current.get("alerts") if isinstance(current, dict) else None
+    if not isinstance(alerts, dict) or alerts.get(event_id) != expected:
+        raise NoAlertMutation
+    remaining = {key: value for key, value in alerts.items() if key != event_id}
+    return {**current, "alerts": remaining}
