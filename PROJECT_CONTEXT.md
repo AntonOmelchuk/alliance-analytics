@@ -127,3 +127,7 @@ Never store the recovery payload in Git, and clear RESPAWN_LOOT_RESTORE_ONCE aft
 ### Push one-shot cleanup transaction
 
 After a successful send or expiry, the worker removes the matching alert in a transaction on the device subscription, preserving all other alerts and fields. A changed revision or missing subscription aborts without writing; the callback never returns None (Firebase Admin rejects that value). Disabling an alert on an already absent device returns an empty state without creating a subscription. Recurring or failed-delivery alerts are unchanged.
+
+### DKP totals duplicate protection
+
+Identical CP totals snapshots (case-insensitive trimmed name, numeric points and ratio) count once before summary and Pareto calculations. Different numerical values for the same CP are logged and retained for source reconciliation, rather than guessing which is correct. Frontend independently guards the roster against duplicate identities.

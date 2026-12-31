@@ -1,5 +1,10 @@
 # Respawn — Backend work status
 
+## DKP duplicate CP rows — 2026-12-31
+
+- Topic `fix/dkp-duplicate-cps` targets dev `e72a816c`. Identical CP totals snapshots (case-insensitive trimmed name, numeric points and ratio) count once before summary and Pareto calculations. Different numerical values for the same CP are logged and retained for source reconciliation, rather than guessing which is correct. Frontend independently guards the roster against duplicate identities.
+- Validation: Three focused Python unittest cases passed using actual data processor and pandas with unused HTTP import stubbed; Python compile checks passed. Full backend suite and deployed endpoints not tested. No live data or version changes. Deploy compatible backend first; verify both ranking modes after preview is available. No merge or deployment requested.
+
 ## Push one-shot transaction cleanup — 2026-12-31
 
 - Topic `fix/push-alert-cleanup-transaction` targets dev `bfb588b`. The prior worker attempted a null return from a child Firebase transaction, which the Admin SDK rejects. Use a parent subscription transaction with conditional revision comparison, preserving other fields and alerts; abort no-op callbacks without writes. Disable on a missing subscription returns an empty state. Existing delivery, schedule and recurring preferences are unchanged. No database rule change.
