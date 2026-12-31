@@ -195,6 +195,17 @@ def analyze_clan_data(df: pd.DataFrame, excluded_cps: set[str] | None = None) ->
         0.0
     )
 
+    # A totals row is a CP snapshot, not an attendance event. Identical
+    # snapshots must count once, including case/edge-whitespace variants.
+    df_subset["cp_key"] = df_subset["cp_name_clean"].str.lower()
+    df_subset = df_subset.drop_duplicates(
+        subset=["cp_key", "points", "gb_pts_ratio"], keep="first"
+    ).copy()
+    # Different values for the same CP require source reconciliation. Do not
+    # guess which snapshot is authoritative or silently discard distinct data.
+    if df_subset["cp_key"].duplicated().any():
+        logger.warning("Conflicting CP totals rows remain in the source sheet")
+
     total = df_subset["points"].sum()
     df_subset["contribution_pct"] = (df_subset["points"] / total) * 100 if total > 0 else 0
 
