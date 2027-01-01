@@ -9,6 +9,7 @@ from starlette.concurrency import run_in_threadpool
 from app.core.config import settings
 from app.core.discord_auth import get_verified_discord_id
 from app.core.http import get_client_ip
+from app.core.web_origins import discord_callback
 from app.schemas.auth import AuthResponse, DiscordAuthPayload
 from app.services.players import get_registered_cp_names
 
@@ -35,7 +36,9 @@ async def auth_discord(payload: DiscordAuthPayload, request: Request) -> dict:
                 "client_secret": settings.discord_client_secret,
                 "grant_type": "authorization_code",
                 "code": payload.code,
-                "redirect_uri": settings.discord_redirect_uri,
+                "redirect_uri": discord_callback(
+                    request.headers.get("origin"), settings.discord_redirect_uri
+                ),
             },
             headers={"Content-Type": "application/x-www-form-urlencoded"},
         )

@@ -42,11 +42,7 @@ class CPSnapshotItem(BaseModel):
 class TimelineData(BaseModel):
     current_snapshot: list[CPSnapshotItem]
     timeline: list[dict[str, Any]] = Field(default_factory=list)
-
-
-class TimelineResponse(BaseModel):
-    status: str = "success"
-    data: TimelineData
+    event_dates: list[str | None] = Field(default_factory=list)
 
 
 class EpicSummary(BaseModel):
@@ -104,7 +100,16 @@ class EpicData(BaseModel):
     prices: dict[str, int] = Field(default_factory=dict)
 
 
-class EpicResponse(BaseModel):
+class SnapshotInfo(BaseModel):
+    updated_at: int
+    stale: bool
+
+
+class EpicBadgeCountResponse(SnapshotInfo):
+    total_farmed: int
+
+
+class EpicResponse(SnapshotInfo):
     status: str = "success"
     data: EpicData
 
@@ -117,6 +122,24 @@ class SummaryCardsData(BaseModel):
     total_events: int
 
 
+class TimelineResponse(BaseModel):
+    status: str = "success"
+    data: TimelineData
+    summary: SummaryCardsData
+
+
 class SummaryCardsResponse(BaseModel):
     status: str = "success"
     data: SummaryCardsData
+
+
+class AllianceDashboardData(BaseModel):
+    stats: ParetoData
+    timeline: TimelineData
+    summary: SummaryCardsData
+
+
+class AllianceDashboardResponse(SnapshotInfo):
+    status: str = "success"
+    data: AllianceDashboardData
+

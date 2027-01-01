@@ -47,3 +47,20 @@ class BroadcastResponse(BaseModel):
     sent_count: int = 0
     failed_count: int | None = None
     message: str
+
+
+
+class PushDeviceRequest(BaseModel):
+    endpoint: str = Field(min_length=1, max_length=4096)
+    keys: PushKeys
+
+
+class PushAlertRequest(PushDeviceRequest):
+    event_id: str = Field(min_length=1, max_length=256)
+    alert: AlertSettings | None
+    lang: str | None = "en"
+    discord_id: str | None = None
+
+
+class PushAlertStateResponse(BaseModel):
+    alerts: dict[str, AlertSettings] = Field(default_factory=dict)

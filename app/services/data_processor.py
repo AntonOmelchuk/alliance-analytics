@@ -1,12 +1,15 @@
 import logging
 import re
 import uuid
-from datetime import date
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
+from io import BytesIO
 
 import pandas as pd
 import requests
 
 from app.core.config import settings
+from app.services.attendance_dates import event_dates, utc_today
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +62,7 @@ EMPTY_EPIC_PAYLOAD: dict = {
 }
 
 
-def _fetch_firebase_name_set(endpoint_path: str) -> set[str]:
+def _fetch_firebase_name_set(endpoint_path: str, *, strict: bool = False) -> set[str]:
     try:
         if not settings.firebase_database_url:
             return set()
@@ -67,16 +70,15 @@ def _fetch_firebase_name_set(endpoint_path: str) -> set[str]:
         firebase_url = f"{settings.firebase_database_url.rstrip('/')}/{endpoint_path.lstrip('/')}"
         response = requests.get(firebase_url, timeout=5)
 
-        if response.status_code != 200 or not response.json():
-            return set()
-
+        response.raise_for_status()
         data = response.json()
+        if data is None:
+            return set()
+        if not isinstance(data, (dict, list)):
+            raise ValueError("Invalid Firebase CP list")
         names: set[str] = set()
 
         values = data.values() if isinstance(data, dict) else data
-        if not isinstance(values, list) and not hasattr(values, "__iter__"):
-            return set()
-
         for val in values:
             if isinstance(val, dict) and "name" in val:
                 names.add(str(val["name"]).strip().lower())
@@ -85,16 +87,27 @@ def _fetch_firebase_name_set(endpoint_path: str) -> set[str]:
 
         return names
     except Exception:
+        if strict:
+            raise
         logger.warning("Failed to fetch %s from Firebase", endpoint_path, exc_info=True)
         return set()
 
 
-def get_cp_ignore_list() -> set[str]:
-    return _fetch_firebase_name_set("cp_ignore_list.json")
+def get_cp_ignore_list(*, strict: bool = False) -> set[str]:
+    return _fetch_firebase_name_set("cp_ignore_list.json", strict=strict)
 
 
-def get_inactive_cp_list() -> set[str]:
-    return _fetch_firebase_name_set("inactive_cp.json")
+def get_inactive_cp_list(*, strict: bool = False) -> set[str]:
+    return _fetch_firebase_name_set("inactive_cp.json", strict=strict)
+
+
+def read_dashboard_csv(source, **options) -> pd.DataFrame:
+    """Bound time spent waiting for the configured Sheets export."""
+    if isinstance(source, str) and source.startswith(("https://", "http://")):
+        response = requests.get(source, timeout=(3, 10))
+        response.raise_for_status()
+        source = BytesIO(response.content)
+    return pd.read_csv(source, **options)
 
 
 def get_data_from_csv() -> pd.DataFrame:
@@ -146,7 +159,7 @@ def get_cp_list() -> list[dict]:
         return []
 
 
-def analyze_clan_data(df: pd.DataFrame) -> dict:
+def analyze_clan_data(df: pd.DataFrame, excluded_cps: set[str] | None = None) -> dict:
     empty_result = {
         "pareto": [],
         "summary": {
@@ -159,7 +172,8 @@ def analyze_clan_data(df: pd.DataFrame) -> dict:
     if df.empty:
         return empty_result
 
-    excluded_cps = get_cp_ignore_list().union(get_inactive_cp_list())
+    if excluded_cps is None:
+        excluded_cps = get_cp_ignore_list() | get_inactive_cp_list()
     max_col_index = 11
 
     if df.shape[1] <= max_col_index:
@@ -180,6 +194,17 @@ def analyze_clan_data(df: pd.DataFrame) -> dict:
     df_subset["gb_pts_ratio"] = pd.to_numeric(df_subset["gb_pts_ratio"], errors="coerce").fillna(
         0.0
     )
+
+    # A totals row is a CP snapshot, not an attendance event. Identical
+    # snapshots must count once, including case/edge-whitespace variants.
+    df_subset["cp_key"] = df_subset["cp_name_clean"].str.lower()
+    df_subset = df_subset.drop_duplicates(
+        subset=["cp_key", "points", "gb_pts_ratio"], keep="first"
+    ).copy()
+    # Different values for the same CP require source reconciliation. Do not
+    # guess which snapshot is authoritative or silently discard distinct data.
+    if df_subset["cp_key"].duplicated().any():
+        logger.warning("Conflicting CP totals rows remain in the source sheet")
 
     total = df_subset["points"].sum()
     df_subset["contribution_pct"] = (df_subset["points"] / total) * 100 if total > 0 else 0
@@ -214,95 +239,80 @@ def analyze_clan_data(df: pd.DataFrame) -> dict:
     }
 
 
-def get_clan_timeline_data() -> dict:
-    empty = {"current_snapshot": [], "timeline": []}
+TIMELINE_FIELDS = {"date", "action", "event_label", "total_players"}
+FIRST_CP_COLUMN = 5  # AllyActivities starts its party columns at F.
+
+
+def _sheet_int(value: object) -> int:
     try:
-        df = pd.read_csv(settings.time_series_csv_url, header=None)
-        if df.empty:
+        return int(float(str(value).replace(",", "")))
+    except (ValueError, TypeError, OverflowError):
+        return 0
+
+
+def get_clan_timeline_data(
+    df: pd.DataFrame | None = None, excluded_cps: set[str] | None = None
+) -> dict:
+    empty = {"current_snapshot": [], "timeline": [], "event_dates": []}
+    try:
+        if df is None:
+            df = pd.read_csv(settings.time_series_csv_url, header=None)
+        if len(df) < 4 or df.shape[1] <= FIRST_CP_COLUMN:
             return empty
 
-        cp_exclusions = get_cp_ignore_list().union(get_inactive_cp_list())
-        cp_names = df.iloc[3, 5:48].tolist()
-        cp_points_raw = df.iloc[2, 5:48].tolist()
-
+        if excluded_cps is None:
+            excluded_cps = get_cp_ignore_list() | get_inactive_cp_list()
+        exclusions = excluded_cps | TIMELINE_FIELDS
+        # CP slots can be empty or added anywhere to the right. Keep the original
+        # column positions for both the points row and every attendance row.
+        columns = []
         current_cp_snapshot = []
-        for name, pts in zip(cp_names, cp_points_raw, strict=False):
-            if pd.isna(name) or str(name).strip() == "" or str(name).lower() == "nan":
+        for index, raw_name in enumerate(df.iloc[3, FIRST_CP_COLUMN:], start=FIRST_CP_COLUMN):
+            name = str(raw_name).strip()
+            if pd.isna(raw_name) or not name or name.lower() in exclusions:
                 continue
-            clean_name = str(name).strip()
-            if clean_name.lower() in cp_exclusions:
-                continue
-            try:
-                clean_pts = int(float(str(pts).replace(",", "")))
-            except (ValueError, TypeError):
-                clean_pts = 0
-            if clean_pts > 0:
-                current_cp_snapshot.append({"cp_name": clean_name, "points": clean_pts})
+            columns.append((index, name))
+            points = _sheet_int(df.iat[2, index])
+            if points > 0:
+                current_cp_snapshot.append({"cp_name": name, "points": points})
 
-        history_slice = df.iloc[4:].copy()
         timeline_records = []
-        for _, row in history_slice.iterrows():
-            date_val = row.iloc[2]
-            action_val = row.iloc[1]
-            players_val = row.iloc[0]
-
-            if pd.isna(date_val) or str(date_val).strip() == "" or str(date_val).lower() == "nan":
+        for row in df.iloc[4:].itertuples(index=False, name=None):
+            if pd.isna(row[2]) or not str(row[2]).strip():
+                continue
+            attendance = {name: _sheet_int(row[index]) for index, name in columns}
+            if not any(count > 0 for count in attendance.values()):
                 continue
 
-            date_str = str(date_val).strip()
-            action_str = str(action_val).strip() if pd.notna(action_val) else "Event"
-            event_label = f"{date_str} - {action_str}"
+            date_str = str(row[2]).strip()
+            action = str(row[1]).strip() if pd.notna(row[1]) else "Event"
+            timeline_records.append(
+                {
+                    "date": date_str,
+                    "action": action,
+                    "event_label": f"{date_str} - {action}",
+                    "total_players": _sheet_int(row[0]),
+                    **attendance,
+                }
+            )
 
-            try:
-                total_players = int(float(str(players_val).replace(",", "")))
-            except (ValueError, TypeError):
-                total_players = 0
-
-            record: dict = {
-                "date": date_str,
-                "action": action_str,
-                "event_label": event_label,
-                "total_players": total_players,
-            }
-
-            has_data = False
-            for idx, cp_name in enumerate(cp_names):
-                if pd.isna(cp_name) or str(cp_name).strip() == "":
-                    continue
-                clean_cp = str(cp_name).strip()
-                if clean_cp.lower() in cp_exclusions:
-                    continue
-
-                col_index = 5 + idx
-                raw_val = row.iloc[col_index] if col_index < len(row) else 0
-                try:
-                    val = int(float(str(raw_val).replace(",", "")))
-                except (ValueError, TypeError):
-                    val = 0
-                record[clean_cp] = val
-                if val > 0:
-                    has_data = True
-
-            if has_data:
-                timeline_records.append(record)
-
-        return {"current_snapshot": current_cp_snapshot, "timeline": timeline_records}
+        return {
+            "current_snapshot": current_cp_snapshot,
+            "timeline": timeline_records,
+            "event_dates": event_dates(timeline_records, utc_today()),
+        }
     except Exception:
         logger.exception("Error fetching timeline data")
         return empty
 
 
 def fetch_epic_prices() -> dict[str, int]:
-    try:
-        if not settings.firebase_database_url:
-            return DEFAULT_EPIC_PRICES
-        firebase_url = f"{settings.firebase_database_url.rstrip('/')}/epicPrices.json"
-        response = requests.get(firebase_url, timeout=5)
-        if response.status_code == 200 and response.json():
-            return response.json()
-    except Exception:
-        logger.warning("Failed to fetch epic prices from Firebase, using defaults")
-    return DEFAULT_EPIC_PRICES
+    if not settings.firebase_database_url:
+        return DEFAULT_EPIC_PRICES
+    firebase_url = f"{settings.firebase_database_url.rstrip('/')}/epicPrices.json"
+    response = requests.get(firebase_url, timeout=5)
+    response.raise_for_status()
+    return response.json() or DEFAULT_EPIC_PRICES
 
 
 def get_epic_data() -> dict:
@@ -310,13 +320,16 @@ def get_epic_data() -> dict:
         if not settings.epic_csv_url:
             return EMPTY_EPIC_PAYLOAD
 
-        inactive_list = get_inactive_cp_list()
-        df = pd.read_csv(settings.epic_csv_url)
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            inactive = pool.submit(get_inactive_cp_list, strict=True)
+            prices = pool.submit(fetch_epic_prices)
+            df = read_dashboard_csv(settings.epic_csv_url)
+            inactive_list = inactive.result()
+            epic_prices = prices.result()
 
         if df.empty or df.shape[1] < 5:
             return EMPTY_EPIC_PAYLOAD
 
-        epic_prices = fetch_epic_prices()
         df_slice = df.iloc[:, :5].copy()
         df_slice.columns = ["farm_date", "epic_name", "is_shared", "cp_name", "share_date"]
         df_slice = df_slice.dropna(subset=["epic_name"])
@@ -438,7 +451,9 @@ def get_epic_data() -> dict:
         return EMPTY_EPIC_PAYLOAD
 
 
-def get_summary_cards_data(timeline_records: list[dict]) -> dict:
+def get_summary_cards_data(history: dict) -> dict:
+    """Keep lifetime totals and use the last seven UTC dates for weekly metrics."""
+    timeline_records = history["timeline"]
     empty = {
         "weekly_mvp_cp": "N/A",
         "peak_event_players": 0,
@@ -449,29 +464,34 @@ def get_summary_cards_data(timeline_records: list[dict]) -> dict:
     if not timeline_records:
         return empty
 
-    cp_exclusions = get_cp_ignore_list().union(get_inactive_cp_list())
     total_events = len(timeline_records)
     peak_record = max(timeline_records, key=lambda item: item.get("total_players", 0))
-    recent_events_count = 10
-    recent_events = (
-        timeline_records[-recent_events_count:]
-        if len(timeline_records) >= recent_events_count
-        else timeline_records
-    )
+    today = utc_today()
+    start = (today - timedelta(days=6)).isoformat()
+    end = today.isoformat()
+    recent_events = [
+        row
+        for row, day in zip(timeline_records, history["event_dates"], strict=True)
+        if day and start <= day <= end
+    ]
     total_recent_players = sum(event.get("total_players", 0) for event in recent_events)
-    weekly_avg_turnout = round(total_recent_players / len(recent_events), 1) if recent_events else 0
+    # Round positive counts to the nearest tenth, matching Math.round in the dashboard.
+    weekly_avg_turnout = 0.0
+    if recent_events:
+        count = len(recent_events)
+        weekly_avg_turnout = ((total_recent_players * 10 + count // 2) // count) / 10
 
     cp_recent_attendance: dict[str, int] = {}
-    system_keys = {"date", "action", "event_label", "total_players"}
     for event in recent_events:
         for key, val in event.items():
-            if key in system_keys or key.lower() in cp_exclusions:
+            if key in TIMELINE_FIELDS:
                 continue
             try:
                 num_val = int(val)
             except (ValueError, TypeError):
                 num_val = 0
-            cp_recent_attendance[key] = cp_recent_attendance.get(key, 0) + num_val
+            if num_val > 0:
+                cp_recent_attendance[key] = cp_recent_attendance.get(key, 0) + num_val
 
     weekly_mvp = (
         max(cp_recent_attendance, key=cp_recent_attendance.get) if cp_recent_attendance else "N/A"
