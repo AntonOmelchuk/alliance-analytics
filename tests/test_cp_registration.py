@@ -62,6 +62,61 @@ class CpRegistrationTest(unittest.TestCase):
             )
             request.assert_called_once_with(url, follow_redirects=True, timeout=10)
 
+    def test_blank_action_header_roster_from_plain_or_control_panel_link(self):
+        base = "https://docs.google.com/spreadsheets/d/fixture"
+        control = "`,Character Name,Class,Total CP AP,Total CP %,June Pts\n1,One,Mage,42,10%,3\n"
+        activity = (
+            ",Date,Window,Points / Activity,Dominator +1,One,Two,one,Driver 3,Ignored\n"
+            "QA,1-Jan,,8,FALSE,1,,,,\n"
+            "Baium,2-Jan,,10,FALSE,,1,1,,\n"
+        )
+        named = f"{base}/gviz/tq?tqx=out:csv&sheet=AllyActivity&headers=1"
+        for suffix in ("", "&gid=1256020533"):
+            with self.subTest(suffix=suffix):
+                export = f"{base}/export?format=csv{suffix}"
+                url = f"{base}/edit?gid=1256020533" if suffix else f"{base}/edit"
+                responses = [
+                    httpx.Response(200, text=control, request=httpx.Request("GET", export)),
+                    httpx.Response(200, text=activity, request=httpx.Request("GET", named)),
+                ]
+                with (
+                    patch.object(
+                        player_service, "get_cp_directory", return_value={"Red": {"url": url}}
+                    ),
+                    patch.object(player_service.httpx, "get", side_effect=responses) as request,
+                ):
+                    response = self.client.get("/api/cp-players", params={"cp": "Red"})
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.json(), ["One", "Two"])
+                    self.assertEqual(
+                        [call.args[0] for call in request.call_args_list], [export, named]
+                    )
+
+    def test_blank_action_header_roster_from_direct_activity_link(self):
+        base = "https://docs.google.com/spreadsheets/d/fixture"
+        export = f"{base}/export?format=csv&gid=1154524690"
+        response = httpx.Response(
+            200,
+            text=(
+                ",Date,Window,Points / Activity,Dominator +1,One,Two\n"
+                "QA,1-Jan,,8,FALSE,1,\n"
+                "Baium,2-Jan,,10,FALSE,,1\n"
+            ),
+            request=httpx.Request("GET", export),
+        )
+        with (
+            patch.object(
+                player_service,
+                "get_cp_directory",
+                return_value={"Red": f"{base}/edit#gid=1154524690"},
+            ),
+            patch.object(player_service.httpx, "get", return_value=response) as request,
+        ):
+            self.assertEqual(
+                self.client.get("/api/cp-players", params={"cp": "Red"}).json(), ["One", "Two"]
+            )
+            request.assert_called_once_with(export, follow_redirects=True, timeout=10)
+
     def test_missing_roster_returns_empty_list(self):
         records = {"Name only": {"url": ""}, "Legacy": "", "No URL field": {"active": True}}
         with (

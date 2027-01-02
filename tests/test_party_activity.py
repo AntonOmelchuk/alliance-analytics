@@ -54,6 +54,60 @@ class PartyActivityTest(unittest.TestCase):
         self.assertEqual(result.periods[0][0].max_streak, 3)
         self.assertEqual(result.periods[30][0].total_events, 5)
 
+    def test_blank_action_header_keeps_aggregate_statistics_and_legacy_recognition(self):
+        header = ["  ", " DATE ", "window", "Points / Activity", "Dominator +1", *HEADER[5:]]
+        events = [event("1-Jan", "1"), event("2-Jan", "", "1"), event("3-Jan", "1", "1")]
+        self.assertEqual(
+            activity.parse_activity([header, *events], TODAY),
+            activity.parse_activity([HEADER, *events], TODAY),
+        )
+        self.assertEqual(activity.parse_activity([header, *events], TODAY).members, ["Ace", "B"])
+        # Preserve the other action titles and older Points labels.
+        for title in ("Action", "Event"):
+            self.assertEqual(
+                activity.parse_activity([[title, *HEADER[1:]], *events], TODAY).members,
+                ["Ace", "B"],
+            )
+
+    def test_blank_action_header_requires_other_template_labels(self):
+        header = ["", "Date", "Window", "Points / Activity", "Dominator +1", "Ace"]
+        for index, value in ((1, "Character Name"), (2, "Other"), (3, "Totals"), (0, "Notes")):
+            with self.subTest(index=index):
+                invalid = header.copy()
+                invalid[index] = value
+                self.assertIsNone(activity.activity_header([invalid]))
+                self.assertEqual(
+                    activity.parse_activity([invalid, event("1-Jan", "1")], TODAY).members, []
+                )
+
+    def test_blank_action_header_used_by_activity_endpoint(self):
+        app = FastAPI()
+        app.include_router(router)
+        client = TestClient(app)
+        base = "https://docs.google.com/spreadsheets/d/fixture"
+        named = f"{base}/gviz/tq?tqx=out:csv&sheet=AllyActivity&headers=1"
+        header = ["", "Date", "Window", "Points / Activity", "Dominator +1", *HEADER[5:]]
+        rows = [header, event("1-Jan", "1"), event("2-Jan", "", "1"), event("3-Jan", "1", "1")]
+        for url, expected in (
+            (f"{base}/edit", named),
+            (f"{base}/edit#gid=1154524690", f"{base}/export?format=csv&gid=1154524690"),
+        ):
+            with (
+                self.subTest(url=url),
+                patch("app.services.players.get_cp_directory", return_value={"Red": url}),
+                patch.object(activity, "_cache", {}),
+                patch.object(activity, "utc_today", return_value=TODAY),
+                patch.object(activity, "read_cp_rows", return_value=rows) as read,
+            ):
+                response = client.get("/api/cp-activity", params={"cp": "Red"})
+                self.assertEqual(response.status_code, 200)
+                data = response.json()
+                self.assertEqual(data["members"], ["Ace", "B"])
+                self.assertEqual(set(data["periods"]), {"0", "7", "30", "90"})
+                self.assertEqual(data["periods"]["7"][0]["attended_events"], 2)
+                self.assertEqual(data["periods"]["7"][0]["total_events"], 3)
+                read.assert_called_once_with(expected, "Red")
+
     def test_iron_gates_exclusions_do_not_apply_to_other_parties(self):
         rows = [[*HEADER[:5], "Winson", "A", "Sum of Inactive", "Notes"], event("1-Jan")]
         self.assertEqual(activity.parse_activity(rows, TODAY).members, ["Winson", "A"])

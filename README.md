@@ -35,7 +35,9 @@ minutes, expiring at UTC midnight or on a change of source URL.
 
 In **Admin → CP list**, paste the workbook share link. A plain link selects **AllyActivity**
 by name. A link with a gid checks that tab first. The template has Ally Action and Date in A/B,
-then individual member names from F until Driver or Sum of Inactive. Supported presence
+then individual member names from F until Driver or Sum of Inactive. A blank action header
+is accepted only when B–D are Date, Window and Points / Activity, preserving compatibility
+with copies of the template for both nickname and attendance endpoints. Supported presence
 markers include `1`, `TRUE` and `+`. Iron Gates retains its configured `CP_SHEET_TAB2_URL` and
 existing member exclusions. Only add links for CPs that want these statistics shown publicly.
 
