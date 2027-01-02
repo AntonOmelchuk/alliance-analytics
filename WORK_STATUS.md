@@ -1,5 +1,10 @@
 # Respawn — Backend work status
 
+## CP roster header compatibility — 2027-01-02
+
+- Topic `fix/cp-blank-activity-header` targets dev `3dd88ad87041fba56f16096f1f58def0bc35e215`; implementation commit `1c26ad84f42a95830393a1ed60a310b5c72daa63`; [PR #47](https://github.com/AntonOmelchuk/alliance-analytics/pull/47), open, not merged or deployed. The shared AllyActivity header detector accepts blank A1 only with Date, Window and Points / Activity in B–D; existing action labels stay supported. Both the roster and attendance paths benefit.
+- Validation: 15 targeted pytest tests and 12 subtests passed, including five new regression tests; scoped Ruff checks/format, compileall and diff check passed. Full suite: 105 passed, 2 pre-existing pandas 3.1.2 dtype failures (dashboard and DKP); untouched dev: 100 passed, same 2 failures. Full Ruff: same 11 pre-existing findings. Read-only live CSVs with mocked CP directory links returned 12 members and four attendance periods each for FightClub and 333Naturi. The actual Firebase cp_list entry could not be read without authorization; verify both live endpoints after approved deployment. No frontend, live Firebase, spreadsheet, dependency or version changes.
+
 ## DKP duplicate CP rows — 2026-12-31
 
 - Topic `fix/dkp-duplicate-cps` targets dev `e72a816c`. Identical CP totals snapshots (case-insensitive trimmed name, numeric points and ratio) count once before summary and Pareto calculations. Different numerical values for the same CP are logged and retained for source reconciliation, rather than guessing which is correct. Frontend independently guards the roster against duplicate identities.
