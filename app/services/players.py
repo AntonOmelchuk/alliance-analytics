@@ -110,11 +110,14 @@ def named_activity_url(csv_url: str) -> str:
 
 def activity_header(rows: list[list[str]]) -> int | None:
     for index, row in enumerate(rows[:5]):
-        if (
-            len(row) > 5
-            and row[0].strip().casefold() in {"ally action", "action", "event"}
-            and row[1].strip().casefold() == "date"
-        ):
+        if len(row) <= 5:
+            continue
+        action, day, window, points = (value.strip().casefold() for value in row[:4])
+        # Some copies of the AllyActivity template have a blank action header.
+        # Require the other template labels to avoid treating an unrelated row as a roster.
+        missing_action_header = not action and window == "window" and points == "points / activity"
+        valid_action_header = action in {"ally action", "action", "event"}
+        if day == "date" and (valid_action_header or missing_action_header):
             return index
     return None
 
